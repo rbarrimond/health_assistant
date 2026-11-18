@@ -1,6 +1,6 @@
 # GPT Actions Guide — Workout Intelligence Agent
 
-Version: 4.2.0
+Version: 4.2.1
 
 > **Document role:** Operational procedure only. This file defines API call ordering and usage flow.
 > Behavior, safety, and interpretation authority live in the **Custom GPT Control Layer Instructions**.
@@ -138,4 +138,4 @@ ChatGPT responds: "Your current FTP is 295 W and LTHR is 178 bpm (per the latest
 
 ## Actions Auth (Azure Functions)
 
-Auth is defined in the configured Custom GPT Actions schema under `securitySchemes.FunctionKey`. Pass `?code=<function_key>` as a query parameter on every request.
+Use the authentication declared by the configured Custom GPT Actions schema. The repository semantic specification currently declares `BearerToken` on protected operations and retains `FunctionKey` as deprecated. Application routes also use Azure Functions authorization; verify deployed gateway credential handling before changing client configuration. Do not assume that the schema declaration alone establishes the deployed authentication path.

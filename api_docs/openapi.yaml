@@ -4,7 +4,7 @@ info:
   version: "4.0.0"
   description: |
     GPT-facing semantic API for athlete memory, planning context, workouts, physiometrics, and training-state signals.
-    Use this spec for conversational decision support; use openapi.operations.yaml for operational and system endpoints.
+    This is the only API specification published to the plugin. It supports conversational decision support and agent memory; internal operational and system controls are outside the plugin surface.
 
     **Authentication**: Bearer token (ChatGPT Plugin authentication)
 
