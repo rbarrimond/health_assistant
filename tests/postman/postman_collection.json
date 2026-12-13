@@ -37,16 +37,11 @@
     },
     {
       "key": "mcp_url",
-      "value": "https://REPLACE_WITH_APIM_NAME.azure-api.net/health-assistant-mcp/mcp",
+      "value": "https://apim-health-mcp-healthassistant-prod-59o7.azure-api.net/health-assistant-mcp/mcp",
       "type": "string"
     },
     {
       "key": "mcp_access_token",
-      "value": "",
-      "type": "string"
-    },
-    {
-      "key": "apim_subscription_key",
       "value": "",
       "type": "string"
     },
@@ -94,7 +89,7 @@
   "item": [
     {
       "name": "MCP Server (APIM)",
-      "description": "Manual tests against the APIM-hosted Health Assistant MCP server. Set mcp_url, mcp_access_token, and apim_subscription_key collection variables before running.",
+      "description": "Manual tests against the APIM-hosted Health Assistant MCP server. Set mcp_access_token before running; mcp_url is preconfigured for production.",
       "auth": {
         "type": "bearer",
         "bearer": [
@@ -122,10 +117,6 @@
               {
                 "key": "MCP-Protocol-Version",
                 "value": "{{mcp_protocol_version}}"
-              },
-              {
-                "key": "Ocp-Apim-Subscription-Key",
-                "value": "{{apim_subscription_key}}"
               }
             ],
             "body": {
@@ -172,10 +163,6 @@
                 "value": "{{mcp_protocol_version}}"
               },
               {
-                "key": "Ocp-Apim-Subscription-Key",
-                "value": "{{apim_subscription_key}}"
-              },
-              {
                 "key": "Mcp-Session-Id",
                 "value": "{{mcp_session_id}}"
               }
@@ -205,10 +192,6 @@
               {
                 "key": "MCP-Protocol-Version",
                 "value": "{{mcp_protocol_version}}"
-              },
-              {
-                "key": "Ocp-Apim-Subscription-Key",
-                "value": "{{apim_subscription_key}}"
               },
               {
                 "key": "Mcp-Session-Id",
@@ -255,10 +238,6 @@
                 "value": "{{mcp_protocol_version}}"
               },
               {
-                "key": "Ocp-Apim-Subscription-Key",
-                "value": "{{apim_subscription_key}}"
-              },
-              {
                 "key": "Mcp-Session-Id",
                 "value": "{{mcp_session_id}}"
               }
@@ -288,10 +267,6 @@
               {
                 "key": "MCP-Protocol-Version",
                 "value": "{{mcp_protocol_version}}"
-              },
-              {
-                "key": "Ocp-Apim-Subscription-Key",
-                "value": "{{apim_subscription_key}}"
               },
               {
                 "key": "Mcp-Session-Id",
