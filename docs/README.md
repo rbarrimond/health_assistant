@@ -6,26 +6,29 @@ This directory contains all documentation for the Health Assistant / Workout Int
 
 Documentation is organized by audience:
 
-- **`gpt/`** — Agent Knowledge (upload to ChatGPT Plugin or Custom GPT)
+- **`gpt/`** — Agent Knowledge (upload to the Workout Intelligence Agent using the Health Assistant MCP Server plugin)
 - **`gpt/context/`** — Domain-specific context (optional upload)
 - **`devops/`** — Developer & operations reference (do not upload to ChatGPT)
 
 ---
 
-## ChatGPT Plugin Integration
+## Health Assistant MCP Plugin Integration
 
-**Active integration**: ChatGPT Plugin (native ChatGPT ecosystem)
+**Active integration**: Health Assistant MCP Server plugin for ChatGPT
 
-The plugin is served via:
-- **Manifest endpoint**: `GET /.well-known/ai-plugin.json` (served dynamically by Azure Functions)
-- **OpenAPI spec**: `GET /openapi.yaml`
+The public integration is the MCP server endpoint published by Azure API Management.
+
+- **MCP server**: APIM-hosted MCP endpoint
+- **Authentication**: Microsoft Entra OAuth bearer token
+- **Source REST contract**: `api_docs/openapi.yaml`
+- **Legacy plugin manifest**: deprecated; do not configure it as the public MCP transport
 
 **Setup**:
-1. Deploy this codebase (manifest and OpenAPI endpoints are auto-served)
-2. Register plugin in ChatGPT: https://chatgpt.com → Explore → Create a GPT → Use custom action
-3. Enter manifest URL: `https://health.azure.barrimond.net/.well-known/ai-plugin.json`
-4. ChatGPT auto-fetches OpenAPI spec and bearer token auth
-5. Configure authentication: use bearer token (Function key from Azure)
+1. Deploy the Azure infrastructure, including APIM and private Function connectivity.
+2. Publish the Health Assistant MCP server from the source REST API.
+3. Register the APIM MCP endpoint as the ChatGPT plugin/server.
+4. Configure MCP OAuth authentication.
+5. Upload the agent knowledge documents from `docs/gpt/`.
 
 ---
 
@@ -35,7 +38,7 @@ Core agent behavior and API contracts for ChatGPT:
 
 - **[gpt/README.md](./gpt/README.md)** — GPT documentation architecture, authority hierarchy, and routing map
 - **[gpt/INSTRUCTIONS.md](./gpt/INSTRUCTIONS.md)** — Behavioral rules, reasoning constraints, and safety guidelines
-- **[gpt/GPT_ACTIONS_GUIDE.md](./gpt/GPT_ACTIONS_GUIDE.md)** — Operational API usage patterns, endpoint call order
+- **[gpt/GPT_ACTIONS_GUIDE.md](./gpt/GPT_ACTIONS_GUIDE.md)** — Operational MCP tool usage patterns and call order
 - **[gpt/WORKOUT_INTELLIGENCE_AGENT_VISION.md](./gpt/WORKOUT_INTELLIGENCE_AGENT_VISION.md)** — Philosophy, design principles, operating model
 - **[gpt/AGENT_MEMORY.md](./gpt/AGENT_MEMORY.md)** — Memory system mechanics, storage contracts
 - **[gpt/SEMANTIC_LAYER_API.md](./gpt/SEMANTIC_LAYER_API.md)** — Semantic interpretation and cognitive guidance for training decisions
@@ -67,8 +70,8 @@ Athlete-specific and training-specific knowledge:
 
 ### API Contract Source of Truth
 
-- **`api_docs/openapi.yaml`** — Normative ChatGPT Plugin API contract (paths, params, schemas, auth, canonical examples)
-- **`api_docs/ai-plugin.json`** — ChatGPT Plugin manifest (served at `/.well-known/ai-plugin.json`)
+- **`api_docs/openapi.yaml`** — Source REST contract used to generate and validate MCP tools
+- **`api_docs/ai-plugin.json`** — Legacy ChatGPT manifest; deprecated for MCP-only integration
 - **`api_docs/openapi.operations.yaml`** — Normative operations/admin API contract
 - **[devops/MCP_GATEWAY_DESIGN.md](./devops/MCP_GATEWAY_DESIGN.md)** — Azure APIM REST/MCP gateway architecture and Terraform resource plan
 
@@ -88,20 +91,15 @@ Athlete-specific and training-specific knowledge:
 
 ## Quick Start
 
-### For ChatGPT Plugin Setup
+### For Health Assistant MCP Plugin Setup
 
-1. Deploy this application to Azure Functions (see [devops/DEPLOYMENT.md](./devops/DEPLOYMENT.md))
-2. Verify manifest endpoint: `curl https://health.azure.barrimond.net/.well-known/ai-plugin.json`
-3. Register plugin in ChatGPT:
-   - Go to https://chatgpt.com
-   - Select "Explore" → "Create a GPT" → "Create my own"
-   - Click "Create new action"
-   - Paste manifest URL: `https://health.azure.barrimond.net/.well-known/ai-plugin.json`
-   - ChatGPT auto-fetches OpenAPI spec
-   - Configure bearer token authentication (use Function key from Azure)
-4. Upload agent knowledge files from `gpt/` folder (7 core files)
-5. Optionally upload context files from `gpt/context/` folder (3 files)
-6. Save and publish plugin
+1. Deploy this application and the APIM MCP gateway (see [devops/DEPLOYMENT.md](./devops/DEPLOYMENT.md)).
+2. Verify the APIM MCP endpoint and Protected Resource Metadata.
+3. Register the APIM MCP server with ChatGPT as the Health Assistant plugin/tool.
+4. Configure Microsoft Entra OAuth authentication; do not configure an Azure Functions function key in ChatGPT.
+5. Upload agent knowledge files from `gpt/` (7 core files).
+6. Optionally upload context files from `gpt/context/` (3 files).
+7. Save and publish the MCP plugin.
 
 ### For Developers
 

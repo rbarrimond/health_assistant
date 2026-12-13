@@ -1,6 +1,6 @@
 # - Workout Intelligence Agent — Vision & Operating Model
 
-Version: 1.5.1
+Version: 2.0.0
 
 This document describes the **intentional design** of the Workout Intelligence Agent:  
 what it is, what it is *not*, how it behaves, and why it stays usable in ad hoc, real-world use.
@@ -191,7 +191,7 @@ The agent exists because dashboards plateau.
 
 - return small, coherent payloads
 - answer *semantic* questions
-- be stable enough for GPT Actions
+- be stable enough for the MCP tool catalog
 
 #### Must not (Read API)
 
@@ -221,8 +221,8 @@ The agent exists because dashboards plateau.
 
 The agent loads runtime context from two endpoints:
 
-1. **Agent memory** (`GET /api/agent/context`) — preferences, goals, and active observations
-2. **Planning context** (`GET /api/planning/context`) — recent workouts, rollups, flags
+1. **Agent memory** (`getAgentContext`) — preferences, goals, and active observations
+2. **Planning context** (`getPlanningContext`) — recent workouts, rollups, flags
 
 Together, these provide **who** you are, **what** you've done, and **where** you're going. Everything else is secondary.
 

@@ -438,57 +438,22 @@ For now, the publish profile method works and is simpler for personal projects.
 
 ---
 
-## Step 6: ChatGPT Plugin Registration
+## Step 6: ChatGPT MCP Plugin Registration
 
-After Function App deployment, register the plugin with ChatGPT.
+After APIM and Function App deployment, publish and register the Health Assistant MCP server.
 
-### Verify Plugin Endpoints
+### Verify MCP Endpoint
 
-```bash
-# Verify manifest endpoint
-curl https://health.azure.barrimond.net/.well-known/ai-plugin.json | jq .
+Verify the APIM MCP URL, Protected Resource Metadata, tool catalog, and authorized tool calls. The legacy `/.well-known/ai-plugin.json` endpoint and direct Function hostname are not the public MCP transport.
 
-# Should return:
-# {
-#   "schema_version": "v1",
-#   "name_for_human": "Health Assistant",
-#   "auth": {
-#     "type": "service_http",
-#     "authorization_type": "bearer"
-#   },
-#   "api": {
-#     "type": "openapi",
-#     "url": "https://health.azure.barrimond.net/openapi.yaml"
-#   },
-#   ...
-# }
+### Register the MCP Server in ChatGPT
 
-# Verify OpenAPI spec
-curl https://health.azure.barrimond.net/openapi.yaml | head -20
-
-# Should return OpenAPI 3.1.0 spec with BearerToken security scheme
-```
-
-### Register Plugin in ChatGPT
-
-1. **Open ChatGPT**:
-   - Go to https://chatgpt.com
-   - Select "Explore" → "Create a GPT" → "Create my own"
-
-2. **Create New Action**:
-   - Click "Create new action"
-   - Choose "Import from URL"
-   - Paste: `https://health.azure.barrimond.net/.well-known/ai-plugin.json`
-   - ChatGPT auto-fetches the manifest and OpenAPI spec
-
-3. **Configure Authentication**:
-   - Auth type: `Bearer token`
-   - Token: (Obtain Function key from Azure)
-     ```bash
-     az functionapp keys list --name func-healthassistant-prod-59o7 \
-       --resource-group rg-health-assistant-prod \
-       --query "functionKeys.default" -o tsv
-     ```
+1. Open ChatGPT and create or edit the Health Assistant plugin/tool.
+2. Register the APIM MCP server URL.
+3. Configure Microsoft Entra OAuth authentication using the MCP protected resource and client application.
+4. Verify that only the documented Health Assistant tool allowlist is discoverable.
+5. Test unauthenticated `401`, unauthorized `403`, read, and confirmed-write behavior.
+6. Upload the agent knowledge documents from `docs/gpt/`.
 
 4. **Test Connection**:
    - ChatGPT sends test request with bearer token

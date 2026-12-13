@@ -8,7 +8,35 @@ Change history for the Health Assistant / Workout Intelligence Agent system. Ent
 - Version bumps noted as: `[component vX.Y.Z]`
 - Related changes grouped under common themes
 
-## 2026-11-17 (Current)
+## 2026-12-13
+
+### BREAKING: Health Assistant MCP Server Migration [application v5.0.0, semantic API v9.0.0, MCP interface v1.0.0]
+
+- **Why this is a MAJOR bump**: ChatGPT integration changes from the legacy REST/OpenAPI plugin manifest and direct Azure Functions HTTP surface to the APIM-hosted Health Assistant MCP Server.
+- **BREAKING (public transport)**: ChatGPT and plugins must register the MCP server endpoint instead of importing `/.well-known/ai-plugin.json` or `/openapi.yaml` as a REST action.
+- **BREAKING (tool identity)**: public capabilities are MCP tools identified by operation-derived tool names rather than REST paths and HTTP methods.
+- **BREAKING (authentication)**: the public plugin contract moves to Microsoft Entra OAuth and MCP authorization metadata; Azure Functions function keys are backend-only credentials and must not be configured in ChatGPT.
+- **BREAK (legacy integration)**: existing REST plugin manifests, OpenAPI Actions, function-key setup, and direct Function hostname registrations are not supported as the MCP public integration.
+- **Changed (source contract)**: `api_docs/openapi.yaml` remains the source REST contract used to generate and validate APIM MCP tools. It is no longer the public ChatGPT transport contract.
+- **Added (MCP metadata)**: operation descriptions, tags, startup-tool guidance, read/mutation classifications, call relationships, confirmation requirements, and memory-write context are documented in the source OpenAPI contract.
+- **Added (gateway design)**: `docs/devops/MCP_GATEWAY_DESIGN.md` documents APIM resources, private Function connectivity, Entra authorization, tool allowlisting, rate limits, observability, and deployment sequence.
+- **Migration path**:
+  1. Deploy APIM and private Function connectivity through `azure-infra`.
+  2. Publish and authorize the Health Assistant MCP server.
+  3. Register the APIM MCP endpoint in ChatGPT.
+  4. Remove legacy manifest/OpenAPI Action configuration.
+  5. Remove Azure Functions function keys from ChatGPT configuration.
+  6. Upload the MCP-oriented agent knowledge documents.
+- **Preserved (REST behavior)**: existing Health Assistant REST paths, response schemas, domain logic, and persisted data semantics remain unchanged.
+- **Documentation versions**:
+  - MCP documentation architecture v2.0.0
+  - MCP tool guide v5.0.0
+  - Workout Intelligence Agent instructions v5.0.0
+  - Semantic MCP layer v9.0.0
+  - Agent memory guidance v2.3.0
+  - Workout Intelligence Agent vision v2.0.0
+
+## 2026-11-17
 
 ### BREAKING: Custom GPT Removal + ChatGPT Plugin Migration [application v4.0.0, semantic API v4.0.0]
 

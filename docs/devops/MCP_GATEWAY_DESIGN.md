@@ -1,5 +1,7 @@
 # Health Assistant MCP Gateway Design
 
+Version: 1.0.0
+
 ## Decision Summary
 
 Expose the Health Assistant capabilities to ChatGPT through one Azure API Management (APIM) MCP server. This server is the public integration contract for both the chatbot and ChatGPT plugins/tools; it is not a REST plugin beside an MCP server.
@@ -87,9 +89,9 @@ The initial tool allowlist is:
 | `updateAgentObservation` | `PATCH /api/agent/observations/{observation_id}` | Memory write |
 | `getPlanningContext` | `GET /api/planning/context` | Read |
 | `listWorkouts` | `GET /api/workouts` | Read |
-| `getWorkoutDetail` | `GET /api/workouts/{workout_id}` | Read |
-| `getWorkoutLapDetail` | `GET /api/workouts/{workout_id}/laps/{lap_index}` | Read |
-| `getWeeklyRollups` | `GET /api/rollups/weekly` | Read |
+| `getWorkout` | `GET /api/workouts/{workout_id}` | Read |
+| `getWorkoutLap` | `GET /api/workouts/{workout_id}/laps/{lap_index}` | Read |
+| `listWeeklyRollups` | `GET /api/rollups/weekly` | Read |
 | `getZoneDistribution` | `GET /api/analysis/zones` | Read |
 | `getEfficiencyTrends` | `GET /api/analysis/efficiency` | Read |
 | `getCurrentPhysiometrics` | `GET /api/physiometrics/current` | Read |

@@ -1,28 +1,28 @@
 # Agent Memory System
 
-Version: 2.2.2
+Version: 2.3.0
 
 > **Document role:** Memory architecture and behavioral storage guidance.
-> Endpoint contracts (paths, parameters, payload schemas, auth) are normative in the **configured Custom GPT Actions schema**.
+> Tool contracts (names, parameters, payload schemas, auth) are normative in the **Health Assistant MCP Server catalog**.
 >
-> **Behavior authority:** Reasoning and safety rules are governed by the **Custom GPT Control Layer Instructions**.
+> **Behavior authority:** Reasoning and safety rules are governed by the **Workout Intelligence Agent Control Layer Instructions**.
 
 ## Knowledge Base Constraints
 
-- The Custom GPT knowledge base is a flat uploaded document set.
+- The ChatGPT knowledge base is a flat uploaded document set.
 - Repo-relative links are not reliable at runtime.
 - Cross-references should use uploaded document names.
 
 ## Overview
 
-The Agent Memory System provides lightweight external memory for the GPT Workout Intelligence Agent using Azure Table Storage. It implements a hybrid approach: persistent facts in Table Storage + GPT native conversation memory.
+The Agent Memory System provides lightweight external memory for the Workout Intelligence Agent using Azure Table Storage. MCP tools expose this memory while preserving a hybrid approach: persistent facts in Table Storage plus ChatGPT native conversation memory.
 
 ## Behavioral Alignment
 
 This document covers memory storage semantics. Behavior authority lives in:
 
-- Custom GPT Control Layer Instructions for reasoning and safety rules
-- `GPT_ACTIONS_GUIDE.md` for operational call order
+- Workout Intelligence Agent Control Layer Instructions for reasoning and safety rules
+- `GPT_ACTIONS_GUIDE.md` for MCP tool call order
 
 ## Architecture
 
@@ -32,7 +32,7 @@ This document covers memory storage semantics. Behavior authority lives in:
 │ (ChatGPT)       │
 └────────┬────────┘
          │
-         │ 1. GET /api/agent/context (conversation start)
+         │ 1. Invoke getAgentContext (conversation start)
          │
 ┌────────▼────────────────────────────────────────┐
 │ Agent Memory Handler                            │
@@ -98,7 +98,7 @@ The context response is structured JSON containing `athlete_id`, `preferences`, 
 
 ## API Contract Source
 
-For endpoint paths, HTTP methods, and payload contracts, use the configured Custom GPT Actions schema.
+For MCP tool names and payload contracts, use the Health Assistant MCP Server catalog. The source REST contracts remain in `api_docs/openapi.yaml`.
 
 Memory endpoint families:
 

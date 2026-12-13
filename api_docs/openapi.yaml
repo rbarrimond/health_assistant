@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Health Assistant API (Semantic/ChatGPT)
-  version: "4.0.0"
+  version: "9.0.0"
   description: |
     Source REST API for the Health Assistant MCP tool catalog. It exposes athlete memory, planning context, workout retrieval, physiometrics, and computed training-state signals.
 

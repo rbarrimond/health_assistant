@@ -1,34 +1,38 @@
-# GPT Documentation Architecture
+# Health Assistant MCP Documentation Architecture
 
-Version: 1.1.0
+Version: 2.0.0
 
-This document defines documentation authority boundaries for GPT-facing behavior, semantics, and API contracts.
+This document defines documentation authority boundaries for the Workout Intelligence Agent's MCP-facing behavior, semantics, and tool catalog.
+
+The public integration is the **Health Assistant MCP Server**, exposed by Azure API Management. The Health Assistant REST API is its internal tool-generation backend; ChatGPT must not be configured to call it as a separate REST plugin.
 
 ## Authority Hierarchy
 
-1. The **configured Custom GPT Actions schema** is authoritative for GPT-facing API contract:
-   - endpoint paths
-   - HTTP methods
-   - parameters, defaults, bounds
-   - request/response schemas
-   - authentication and canonical examples
-2. The **Custom GPT Control Layer Instructions** are authoritative for behavior, safety, and reasoning constraints.
-3. `GPT_ACTIONS_GUIDE.md` is authoritative for API call ordering and runtime usage flow.
-4. `SEMANTIC_LAYER_API.md` is authoritative for semantic interpretation and coaching-language intent.
-5. `AGENT_MEMORY.md` is authoritative for memory storage boundaries and lifecycle semantics.
+1. The **Health Assistant MCP Server catalog** is authoritative for GPT-facing tool discovery:
+   - tool names and descriptions
+   - input parameters, defaults, bounds, and examples
+   - output schemas and canonical examples
+   - authentication and authorization metadata
+   - read, mutation, confirmation, and call-order guidance
+2. The source REST API specification in `api_docs/openapi.yaml` is authoritative for generating and validating the MCP tool catalog. It is not the public ChatGPT transport contract.
+3. The **Workout Intelligence Agent Control Layer Instructions** are authoritative for behavior, safety, and reasoning constraints.
+4. `GPT_ACTIONS_GUIDE.md` is authoritative for MCP tool call ordering and runtime usage flow.
+5. `SEMANTIC_LAYER_API.md` is authoritative for semantic interpretation and coaching-language intent.
+6. `AGENT_MEMORY.md` is authoritative for memory storage boundaries and lifecycle semantics.
 
 If documents conflict, follow the highest item in this list.
 
 ## Routing Guide
 
-- Contract question (path, params, schema, auth, example): use the configured Custom GPT Actions schema.
+- Tool contract question (name, params, schema, auth, example): use the Health Assistant MCP Server catalog.
+- Source REST contract question: use `api_docs/openapi.yaml`.
 - Call sequencing question (what to call first, fallback flow): use `GPT_ACTIONS_GUIDE.md`.
-- Interpretation question (how to reason about training semantics): use `SEMANTIC_LAYER_API.md` and the Custom GPT Control Layer Instructions.
+- Interpretation question (how to reason about training semantics): use `SEMANTIC_LAYER_API.md` and the Control Layer Instructions.
 - Memory persistence question (what should be stored vs computed): use `AGENT_MEMORY.md`.
 
 ## Knowledge Base Constraints
 
-- The Custom GPT knowledge base is a flat uploaded document set.
+- The ChatGPT knowledge base is a flat uploaded document set.
 - Repo-relative links are not reliable at runtime.
 - Reference companion docs by uploaded file name.
 
