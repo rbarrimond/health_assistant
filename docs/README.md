@@ -70,6 +70,7 @@ Athlete-specific and training-specific knowledge:
 - **`api_docs/openapi.yaml`** — Normative ChatGPT Plugin API contract (paths, params, schemas, auth, canonical examples)
 - **`api_docs/ai-plugin.json`** — ChatGPT Plugin manifest (served at `/.well-known/ai-plugin.json`)
 - **`api_docs/openapi.operations.yaml`** — Normative operations/admin API contract
+- **[devops/MCP_GATEWAY_DESIGN.md](./devops/MCP_GATEWAY_DESIGN.md)** — Azure APIM REST/MCP gateway architecture and Terraform resource plan
 
 ### Development
 

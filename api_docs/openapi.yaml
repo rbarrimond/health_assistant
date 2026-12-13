@@ -3,15 +3,47 @@ info:
   title: Health Assistant API (Semantic/ChatGPT)
   version: "4.0.0"
   description: |
-    GPT-facing semantic API for athlete memory, planning context, workouts, physiometrics, and training-state signals.
-    This is the only API specification published to the plugin. It supports conversational decision support and agent memory; internal operational and system controls are outside the plugin surface.
+    Source REST API for the Health Assistant MCP tool catalog. It exposes athlete memory, planning context, workout retrieval, physiometrics, and computed training-state signals.
 
-    **Authentication**: Bearer token (ChatGPT Plugin authentication)
+    This contract is an APIM MCP tool-generation source, not a legacy REST plugin contract. Internal ingestion, OAuth, webhook, backup, configuration, and operations endpoints are excluded from the public MCP catalog.
+
+    MCP workflow:
+    - At conversation start, load agent context and planning context before user-facing guidance.
+    - Prefer planning context and workout projections before detailed or lap-level workout data.
+    - Use weekly rollups, zone distribution, efficiency trends, and time-series physiometrics for trend questions.
+    - Use current physiometrics or training state for a point-in-time snapshot.
+    - Write agent memory only for durable preferences or observations. Preferences require explicit user confirmation.
+    - Do not change workout or physiometric records through this tool surface.
+    - Never infer canonical metrics or coaching evidence absent from the retrieved data.
+
+    **Authentication**: Bearer token at the MCP gateway. The legacy REST plugin authentication contract is deprecated.
 
     Response compression contract:
     - Clients may request gzip by sending `Accept-Encoding: gzip`.
     - Responses may include `Content-Encoding: gzip` and `Vary: Accept-Encoding`.
     - `deflate` and `br` are not part of the current response encoding contract.
+x-mcp:
+  server-name: Health Assistant
+  server-description: Deterministic workout, physiometric, planning, and athlete-memory tools for training analysis.
+  startup-tools:
+    - getAgentContext
+    - getPlanningContext
+  read-first: true
+  athlete-identity-mode: single-athlete-default
+  default-athlete-id: rob
+tags:
+  - name: agent-memory
+    description: Conversation-grounding memory and preference/observation lifecycle tools.
+  - name: planning
+    description: Short-horizon planning context and workout-oriented readiness signals.
+  - name: workouts
+    description: Workout projections, deep workout records, and lap records.
+  - name: trends
+    description: Weekly, zone-distribution, efficiency, and physiometric trend tools.
+  - name: physiometrics
+    description: Current and historical physiometric data.
+  - name: training-state
+    description: Computed current and historical training-state snapshots.
 servers:
   - url: https://health.azure.barrimond.net
     description: Azure Functions host
@@ -37,7 +69,16 @@ paths:
     get:
       summary: Get agent memory context (preferences + non-archived observations)
       operationId: getAgentContext
-      description: Returns the assistant working memory used for conversational grounding. By default, archived memory is excluded. Use `status=all` to include archived entries.
+      tags: [agent-memory]
+      description: |
+        Mandatory first-turn tool for loading live athlete context. Call this at conversation start before user-facing training guidance.
+        Returns persistent preferences and active/non-archived observations. The response grounds interpretation; it does not contain raw workouts or computed analytics.
+        Use `status=all` only when the user explicitly asks about archived or resolved memory.
+      x-mcp:
+        side-effect: read-only
+        call-position: startup
+        confirms-required: false
+        preferred-before: [getPlanningContext]
       parameters:
         - name: athlete_id
           in: query
@@ -73,7 +114,14 @@ paths:
     get:
       summary: List agent preferences
       operationId: getAgentPreferences
-      description: Returns ordered preference items for the athlete. By default, archived items are excluded.
+      tags: [agent-memory]
+      description: |
+        Read persistent athlete preferences. Use this to review goals, constraints, schedule preferences, or timezone settings.
+        By default, archived preferences are excluded. Use `status=all` only for explicit lifecycle or history questions.
+        For normal conversation grounding, prefer `getAgentContext`, which also includes observations.
+      x-mcp:
+        side-effect: read-only
+        confirms-required: false
       parameters:
         - name: athlete_id
           in: query
@@ -116,7 +164,15 @@ paths:
     post:
       summary: Create new preference
       operationId: createAgentPreference
-      description: Creates a structured preference item (category/summary/details/priority/status). This endpoint is item-based create, not legacy bulk-update.
+      tags: [agent-memory]
+      description: |
+        Create a durable preference item only after the athlete explicitly confirms the value and intent.
+        Use preferences for stable goals, constraints, schedules, timezone choices, or other persistent coaching facts.
+        Do not use this tool for workout conclusions, temporary observations, derived analytics, or a preference inferred only from one conversation.
+      x-mcp:
+        side-effect: mutating
+        confirms-required: true
+        audit-level: elevated
       requestBody:
         required: true
         content:
@@ -146,7 +202,14 @@ paths:
     patch:
       summary: Update a preference
       operationId: updateAgentPreference
-      description: Updates mutable fields for one preference item by ID. Typical usage is lifecycle transitions such as `active -> resolved`.
+      tags: [agent-memory]
+      description: |
+        Update one preference only after confirmation. Typical use is correcting a preference or changing its lifecycle.
+        Use `status=resolved` for a preference that no longer applies, and `status=archived` for removal from normal context.
+      x-mcp:
+        side-effect: mutating
+        confirms-required: true
+        audit-level: elevated
       parameters:
         - name: preference_id
           in: path
@@ -201,7 +264,14 @@ paths:
     get:
       summary: List training observations
       operationId: listAgentObservations
-      description: Returns observation items that capture constraints, flags, and patterns. By default, archived items are excluded.
+      tags: [agent-memory]
+      description: |
+        Read persistent training observations, constraints, flags, and patterns.
+        Use this only when `getAgentContext` is insufficient or when the user asks for a historical or lifecycle-filtered observation list.
+        Archived items are excluded unless `status=all` is explicitly requested.
+      x-mcp:
+        side-effect: read-only
+        confirms-required: false
       parameters:
         - name: athlete_id
           in: query
@@ -244,7 +314,15 @@ paths:
     post:
       summary: Add new training observation
       operationId: addAgentObservation
-      description: Creates an observation item with optional detail, workout references, and TTL-style expiration.
+      tags: [agent-memory]
+      description: |
+        Create a persistent observation for a training constraint, fatigue pattern, or workout-linked flag.
+        Use only for durable context, not an immediate conversational conclusion or a computed metric.
+        Use `expires_days` for short-lived observations to prevent stale context accumulation.
+      x-mcp:
+        side-effect: mutating
+        confirms-required: false
+        audit-level: normal
       requestBody:
         required: true
         content:
@@ -274,7 +352,14 @@ paths:
     patch:
       summary: Update observation status
       operationId: updateAgentObservation
-      description: Updates one observation by ID. Most common usage is status transitions (`active`, `resolved`, `archived`).
+      tags: [agent-memory]
+      description: |
+        Change an observation lifecycle status. Use `resolved` when the observation no longer reflects current conditions,
+        or `archived` to remove it from normal context. This is a memory write, not metric derivation.
+      x-mcp:
+        side-effect: mutating
+        confirms-required: false
+        audit-level: normal
       parameters:
         - name: observation_id
           in: path
@@ -321,7 +406,18 @@ paths:
   /api/planning/context:
     get:
       summary: Get planning context for training decisions
-      description: Returns short-horizon coaching context for planning decisions. Zone totals are stored in seconds but surfaced as minutes. The endpoint read-repairs OneDrive, Garmin, Withings, and Intervals sources; hydrated sources stay fresh for 60 minutes unless `force=true`.
+      tags: [planning]
+      description: |
+        Mandatory second startup tool for short-horizon training and readiness questions. Call this at conversation start after `getAgentContext`.
+        Use it for "what should I do today/tomorrow?", recent workload, last hard/long sessions, weekly context, and overall planning state.
+        Prefer this over listing every workout for broad planning. It may read-repair enabled sources; normal calls use the 60-minute freshness gate.
+        Set `force=true` only when the athlete explicitly requests source refresh or stale-source retry; otherwise return and surface source freshness uncertainty.
+      x-mcp:
+        side-effect: read-only-with-source-refresh
+        call-position: startup
+        confirms-required: false
+        default-window-days: 45
+        max-window-days: 365
       operationId: getPlanningContext
       security:
         - BearerToken: []
@@ -364,7 +460,16 @@ paths:
   /api/workouts:
     get:
       summary: Query workouts with filters
-      description: Lists workouts for an athlete/date window as compact projections for sorting and filtering. Use this for retrieval and triage; call workout detail endpoints only when deeper metrics are needed.
+      tags: [workouts]
+      description: |
+        List compact workout projections for recent pattern detection, sport filtering, or date-window retrieval.
+        Use this before `getWorkout` when the answer needs a session list or candidate workout IDs.
+        Do not call this for broad planning context; use `getPlanningContext` instead.
+        Use detail tools only when a projection is insufficient for the user's question.
+      x-mcp:
+        side-effect: read-only
+        preferred-after: [getPlanningContext]
+        preferred-before: [getWorkout, getWorkoutLap]
       operationId: listWorkouts
       security:
         - BearerToken: []
@@ -418,7 +523,15 @@ paths:
     get:
       summary: Get detailed workout data
       operationId: getWorkout
-      description: Returns a deep workout record for one session, including identity fields and nested metric families for analysis. Use this endpoint only when projection data is insufficient for the decision.
+      tags: [workouts]
+      description: |
+        Return a deep-dive workout record for one known `workout_id`, including nested metric families and optional lap or developer fields.
+        Use only after a workout projection or planning context identifies the relevant session and the user needs details unavailable in the projection.
+        Set `laps=true` for lap summaries; use `getWorkoutLap` only for a specific numeric lap record.
+      x-mcp:
+        side-effect: read-only
+        confirms-required: false
+        preferred-after: [listWorkouts, getPlanningContext]
       security:
         - BearerToken: []
       parameters:
@@ -471,6 +584,15 @@ paths:
     get:
       summary: Get lap summary detail
       operationId: getWorkoutLap
+      tags: [workouts]
+      description: |
+        Return the record for one numbered lap from one known workout.
+        Use only when lap-level analysis is explicitly required or `getWorkout` indicates lap summaries are insufficient.
+        Lap indexes are numeric, and the athlete/workout context must identify the same session.
+      x-mcp:
+        side-effect: read-only
+        preferred-after: [getWorkout]
+        confirms-required: false
       security:
         - BearerToken: []
       parameters:
@@ -507,6 +629,15 @@ paths:
     get:
       summary: Get weekly rollup data
       operationId: listWeeklyRollups
+      tags: [trends]
+      description: |
+        Return aggregated week-over-week training rollups for longitudinal pattern questions.
+        Use for total duration, low-aerobic versus intensity volume, hard/long day counts, and average decoupling.
+        Prefer this over raw workouts for week-level trends. Use bounded windows; default to 16 weeks and do not exceed 52.
+      x-mcp:
+        side-effect: read-only
+        default-window-weeks: 16
+        max-window-weeks: 52
       security:
         - BearerToken: []
       parameters:
@@ -539,6 +670,18 @@ paths:
     get:
       summary: Get time-in-zone distribution
       operationId: getZoneDistribution
+      tags: [trends]
+      description: |
+        Return absolute minutes and percentages across training zones for an athlete date window.
+        Use for Z2 versus intensity balance, zone-distribution trends, or polarization questions.
+        For a single session, use workout detail instead. For a broad planning decision, use planning context first.
+      x-mcp:
+        side-effect: read-only
+        default-window-days: 30
+        max-window-days: 365
+        units:
+          - minutes
+          - percent
       security:
         - BearerToken: []
       parameters:
@@ -570,6 +713,15 @@ paths:
     get:
       summary: Get aerobic efficiency and decoupling trends
       operationId: getEfficiencyTrends
+      tags: [trends]
+      description: |
+        Return per-workout efficiency samples and aggregate drift/decoupling trends.
+        Use only to answer aerobic-efficiency, decoupling, or "is efficiency improving?" questions.
+        Do not infer trend significance from one sample; at least compare the relevant history and surface missing eligible samples.
+      x-mcp:
+        side-effect: read-only
+        default-window-days: 90
+        max-window-days: 365
       security:
         - BearerToken: []
       parameters:
@@ -601,7 +753,16 @@ paths:
     get:
       summary: Get current physiometric values
       operationId: getCurrentPhysiometrics
-      description: Returns the latest canonical physiometrics snapshot across heart rate, power, body composition, recovery, and readiness domains.
+      tags: [physiometrics]
+      description: |
+        Return the latest canonical point-in-time physiometric snapshot across heart rate, power, body composition, recovery, and readiness domains.
+        Use for FTP, LTHR, resting heart rate, weight, or other current metric questions.
+        Use the history tool for trends or when the user asks how a metric changed over time.
+      x-mcp:
+        side-effect: read-only
+        confirms-required: false
+        preferred-after: [getPlanningContext]
+        preferred-before: [getPhysiometricsHistory]
       parameters:
         - name: athlete_id
           in: query
@@ -630,7 +791,17 @@ paths:
     get:
       summary: Get physiometric time series
       operationId: getPhysiometricsHistory
-      description: Returns physiometrics trend points for the requested lookback window and optional metric filter. Use canonical metric identifiers such as `weight_kg`, `cycling_vo2max_ml_kg_min`, `hr_lthr_bpm`, and `hr_lthr_cycling_bpm`; legacy aliases are normalized to canonical response keys.
+      tags: [physiometrics]
+      description: |
+        Return physiometric trend points for an explicit lookback window and optional canonical metric filter.
+        Use for body or fitness trends such as weight, HRV, FTP, LTHR, or recovery metrics.
+        Request canonical identifiers such as `weight_kg`, `cycling_vo2max_ml_kg_min`, `hr_lthr_bpm`, and `hr_lthr_cycling_bpm`.
+        Legacy aliases are normalized in responses. Prefer bounded windows over broad sweeps unless longitudinal analysis is requested.
+      x-mcp:
+        side-effect: read-only
+        default-window-days: 90
+        max-window-days: 365
+        preferred-after: [getPlanningContext]
       parameters:
         - name: athlete_id
           in: query
@@ -678,7 +849,15 @@ paths:
     get:
       summary: Get current training state
       operationId: getCurrentTrainingState
-      description: Returns the athlete’s latest training-state snapshot, including current load, recovery, and readiness indicators.
+      tags: [training-state]
+      description: |
+        Return the latest computed training-state snapshot, including rolling load, acute/ chronic stress, fatigue index, and readiness indicators.
+        Use for a point-in-time readiness or load question.
+        This is a derived snapshot computed on demand, not a stored raw metric. Use history to determine whether a current value is a trend.
+      x-mcp:
+        side-effect: read-only
+        read-derived: true
+        preferred-before: [getTrainingStateHistory]
       parameters:
         - name: athlete_id
           in: query
@@ -707,7 +886,16 @@ paths:
     get:
       summary: Get training state time series
       operationId: getTrainingStateHistory
-      description: Returns a time series of training-state snapshots across the requested period for trend and trajectory analysis.
+      tags: [training-state]
+      description: |
+        Return computed training-state snapshots across a bounded period for trend or trajectory analysis.
+        Use after a current-state result or an explicit trend question. Do not interpret one snapshot as a trend.
+        When `since` and `until` are provided, they define the inclusive date window and take precedence over `days`.
+      x-mcp:
+        side-effect: read-only
+        read-derived: true
+        default-window-days: 45
+        max-window-days: 90
       parameters:
         - name: athlete_id
           in: query
@@ -1329,6 +1517,7 @@ components:
         - count
     CreatePreferenceRequest:
       type: object
+      description: Durable athlete preference. Persist only values explicitly confirmed by the user.
       required:
         - category
         - summary
@@ -1336,18 +1525,24 @@ components:
         athlete_id:
           type: string
           default: rob
+          description: Athlete partition identifier. Single-athlete deployments must not let the caller override the authenticated athlete.
         category:
           type: string
+          description: Semantic grouping such as goal, schedule, timezone, or constraints.
         summary:
           type: string
+          description: Compact preference statement suitable for conversational grounding.
         details:
           type: string
+          description: Optional extended context or rationale for the preference.
         priority:
           type: string
+          description: Relative importance for context retrieval.
           enum: [low, normal, high]
           default: normal
         status:
           type: string
+          description: Lifecycle state. Use active for a current preference; resolved or archived only for an explicit lifecycle transition.
           enum: [active, resolved, archived]
           default: active
     PreferenceCreateResponse:
@@ -1409,6 +1604,7 @@ components:
         - created_at
     CreateObservationRequest:
       type: object
+      description: Durable athlete observation for constraints, flags, patterns, or workout-linked context.
       required:
         - category
         - summary
@@ -1416,21 +1612,28 @@ components:
         athlete_id:
           type: string
           default: rob
+          description: Athlete partition identifier. Single-athlete deployments must not let the caller override the authenticated athlete.
         category:
           type: string
+          description: Semantic grouping such as fatigue, soreness, constraint, injury, schedule, or training pattern.
         summary:
           type: string
+          description: Compact observation suitable for conversational grounding.
         details:
           type: string
+          description: Optional supporting context. Do not store derived analytics or unsupported interpretations.
         workout_ids:
           type: array
+          description: Optional stable workout IDs that provide evidence for the observation.
           items:
             type: string
         priority:
           type: string
+          description: Relative importance for context retrieval.
           enum: [low, normal, high]
         expires_days:
           type: integer
+          description: Days until the observation expires; use for short-lived conditions to prevent stale context accumulation.
           minimum: 1
     ObservationResponse:
       type: object
@@ -2569,7 +2772,7 @@ components:
     BearerToken:
       type: http
       scheme: bearer
-      description: Bearer token authentication for ChatGPT Plugin
+      description: Bearer token authentication for the MCP gateway. It validates gateway authorization; the token is not forwarded to the Azure Functions backend.
     FunctionKey:
       type: apiKey
       in: query
