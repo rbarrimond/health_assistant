@@ -62,7 +62,7 @@ Administrative and operational endpoints:
 - `/api/withings/*` - Withings integration
 - `/api/operations/rollups/weekly/compute` - Force rollup persistence with `weeks` option for prior completed weeks
 - `/api/workouts/{workout_id}/recalculated` - Recalculated zones
-- `/api/.well-known/ai-plugin.json` - Plugin manifest
+- `/api/.well-known/ai-plugin.json` - Legacy plugin-manifest artifact
 - `/api/openapi.yaml` - Spec endpoint
 - `/api/logo.svg` - Logo asset
 

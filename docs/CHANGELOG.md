@@ -12,11 +12,11 @@ Change history for the Health Assistant / Workout Intelligence Agent system. Ent
 
 ### BREAKING: Health Assistant MCP Server Migration [application v5.0.0, semantic API v9.0.0, MCP interface v1.0.0]
 
-- **Why this is a MAJOR bump**: ChatGPT integration changes from the legacy REST/OpenAPI plugin manifest and direct Azure Functions HTTP surface to the APIM-hosted Health Assistant MCP Server.
-- **BREAKING (public transport)**: ChatGPT and plugins must register the MCP server endpoint instead of importing `/.well-known/ai-plugin.json` or `/openapi.yaml` as a REST action.
+- **Why this is a MAJOR bump**: ChatGPT integration changes from the legacy Custom GPT with REST/OpenAPI Actions and direct Azure Functions HTTP surface to the APIM-hosted Health Assistant MCP Server.
+- **BREAKING (public transport)**: ChatGPT and plugins must register the MCP server endpoint instead of configuring Custom GPT Actions that import `/openapi.yaml` as a REST action.
 - **BREAKING (tool identity)**: public capabilities are MCP tools identified by operation-derived tool names rather than REST paths and HTTP methods.
 - **BREAKING (authentication)**: the public plugin contract moves to Microsoft Entra OAuth and MCP authorization metadata; Azure Functions function keys are backend-only credentials and must not be configured in ChatGPT.
-- **BREAK (legacy integration)**: existing REST plugin manifests, OpenAPI Actions, function-key setup, and direct Function hostname registrations are not supported as the MCP public integration.
+- **BREAK (legacy integration)**: existing Custom GPT Actions, OpenAPI imports, function-key setup, and direct Function hostname registrations are not supported as the MCP public integration.
 - **Changed (source contract)**: `api_docs/openapi.yaml` remains the source REST contract used to generate and validate APIM MCP tools. It is no longer the public ChatGPT transport contract.
 - **Added (MCP metadata)**: operation descriptions, tags, startup-tool guidance, read/mutation classifications, call relationships, confirmation requirements, and memory-write context are documented in the source OpenAPI contract.
 - **Added (gateway design)**: `docs/devops/MCP_GATEWAY_DESIGN.md` documents APIM resources, private Function connectivity, Entra authorization, tool allowlisting, rate limits, observability, and deployment sequence.
@@ -24,7 +24,7 @@ Change history for the Health Assistant / Workout Intelligence Agent system. Ent
   1. Deploy APIM and private Function connectivity through `azure-infra`.
   2. Publish and authorize the Health Assistant MCP server.
   3. Register the APIM MCP endpoint in ChatGPT.
-  4. Remove legacy manifest/OpenAPI Action configuration.
+  4. Remove legacy Custom GPT Actions/OpenAPI configuration.
   5. Remove Azure Functions function keys from ChatGPT configuration.
   6. Upload the MCP-oriented agent knowledge documents.
 - **Preserved (REST behavior)**: existing Health Assistant REST paths, response schemas, domain logic, and persisted data semantics remain unchanged.
@@ -38,24 +38,14 @@ Change history for the Health Assistant / Workout Intelligence Agent system. Ent
 
 ## 2026-11-17
 
-### BREAKING: Custom GPT Removal + ChatGPT Plugin Migration [application v4.0.0, semantic API v4.0.0]
+### BREAKING: Custom GPT Actions Authentication Update [application v4.0.0, semantic API v4.0.0]
 
-- **Why this is a MAJOR bump**: this release removes support for Custom GPT (ChatGPT Actions) authentication and replaces it with ChatGPT Plugin authentication, which is a backward-incompatible change for existing Custom GPT users.
-- **BREAKING (authentication scheme)**: plugin manifest now declares `auth.type: "service_http"` instead of `auth.type: "user_http"`. Custom GPT integrations using the old manifest will fail to authenticate.
-- **Changed (security scheme)**: OpenAPI spec now uses `BearerToken` (HTTP bearer authentication) instead of `FunctionKey` (Azure Functions query-param key). Clients must switch from `?code=...` to `Authorization: Bearer ...` headers.
-- **Added (ChatGPT Plugin support)**: endpoint `/.well-known/ai-plugin.json` now serves plugin manifest compatible with OpenAI's ChatGPT Plugin ecosystem. Plugins registered via ChatGPT's plugin creation interface will automatically load from this endpoint.
-- **Changed (manifest endpoint)**: `GET /.well-known/ai-plugin.json` returns plugin manifest with dynamic URLs (OpenAPI spec URL, logo, contact email, legal info) populated from request context and environment overrides.
-- **Deprecated (Custom GPT)**: Custom GPT configuration and ChatGPT Actions-based integrations are no longer supported. Users must re-register the plugin via ChatGPT's plugin interface.
-- **Added (OpenAPI spec updates)**: `api_docs/openapi.yaml` now declares `BearerToken` as primary security scheme; legacy `FunctionKey` scheme retained for backward compatibility but all endpoints migrated to bearer token.
-- **Added (backward compatibility path)**: Azure Functions continue to accept `?code=...` query-param authentication for direct API calls; ChatGPT Plugin exclusively uses bearer token auth.
-- **Migration path**: Existing Custom GPT users must:
-  1. Wait for deployment of v4.0.0
-  2. Add plugin to ChatGPT using manifest URL: `https://health.azure.barrimond.net/.well-known/ai-plugin.json`
-  3. Remove old Custom GPT configuration from ChatGPT
-  4. Obtain bearer token and update ChatGPT plugin authentication settings
-- **Preserved (endpoint contracts)**: all API endpoint paths, request/response schemas, and business logic remain unchanged; this is an authentication-layer migration only.
-- **Updated (documentation)**: `docs/README.md` and `docs/devops/DEPLOYMENT.md` now document ChatGPT Plugin setup, manifest serving, and bearer token authentication flow.
-- **Added (tests)**: new unit tests verify manifest endpoint returns valid ChatGPT Plugin schema with correct security scheme declaration.
+- **Why this was a MAJOR bump**: the legacy public integration was a Custom GPT with ChatGPT Actions/OpenAPI; this release changed its authentication contract.
+- **Changed (security scheme)**: OpenAPI spec uses `BearerToken` (HTTP bearer authentication) instead of `FunctionKey` (Azure Functions query-param key). Custom GPT Actions clients switch from `?code=...` to `Authorization: Bearer ...`.
+- **Added (OpenAPI spec updates)**: `api_docs/openapi.yaml` declares `BearerToken` as the primary security scheme; `FunctionKey` remains as a deprecated compatibility scheme.
+- **Deprecated (Custom GPT Actions)**: old Custom GPT Actions configuration and query-param function-key authentication are no longer the supported integration path.
+- **Preserved (endpoint contracts)**: API paths, request/response schemas, and business logic remain unchanged; this was an authentication-layer migration.
+- **Clarification**: the legacy public integration was Custom GPT Actions, not a GPT Plugin registration. Plugin-manifest artifacts added in this period do not redefine the integration as plugin-based.
 
 ## 2026-11-17
 

@@ -5,7 +5,7 @@ info:
   description: |
     Source REST API for the Health Assistant MCP tool catalog. It exposes athlete memory, planning context, workout retrieval, physiometrics, and computed training-state signals.
 
-    This contract is an APIM MCP tool-generation source, not a legacy REST plugin contract. Internal ingestion, OAuth, webhook, backup, configuration, and operations endpoints are excluded from the public MCP catalog.
+    This contract is an APIM MCP tool-generation source, not the legacy Custom GPT Actions contract. Internal ingestion, OAuth, webhook, backup, configuration, and operations endpoints are excluded from the public MCP catalog.
 
     MCP workflow:
     - At conversation start, load agent context and planning context before user-facing guidance.
@@ -16,7 +16,7 @@ info:
     - Do not change workout or physiometric records through this tool surface.
     - Never infer canonical metrics or coaching evidence absent from the retrieved data.
 
-    **Authentication**: Bearer token at the MCP gateway. The legacy REST plugin authentication contract is deprecated.
+    **Authentication**: Bearer token at the MCP gateway. The legacy Custom GPT Actions authentication contract is deprecated.
 
     Response compression contract:
     - Clients may request gzip by sending `Accept-Encoding: gzip`.

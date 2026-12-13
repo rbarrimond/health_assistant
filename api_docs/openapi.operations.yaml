@@ -282,7 +282,7 @@ paths:
                 type: string
   /api/.well-known/ai-plugin.json:
     get:
-      summary: Retrieve the ChatGPT plugin manifest
+      summary: Retrieve the legacy plugin-manifest artifact
       operationId: getAiPluginManifest
       responses:
         '200':

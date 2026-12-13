@@ -21,7 +21,7 @@ The public integration is the MCP server endpoint published by Azure API Managem
 - **MCP server**: APIM-hosted MCP endpoint
 - **Authentication**: Microsoft Entra OAuth bearer token
 - **Source REST contract**: `api_docs/openapi.yaml`
-- **Legacy plugin manifest**: deprecated; do not configure it as the public MCP transport
+- **Legacy Custom GPT Actions/OpenAPI setup**: deprecated; do not configure it as the public MCP transport
 
 **Setup**:
 1. Deploy the Azure infrastructure, including APIM and private Function connectivity.
@@ -71,7 +71,7 @@ Athlete-specific and training-specific knowledge:
 ### API Contract Source of Truth
 
 - **`api_docs/openapi.yaml`** — Source REST contract used to generate and validate MCP tools
-- **`api_docs/ai-plugin.json`** — Legacy ChatGPT manifest; deprecated for MCP-only integration
+- **`api_docs/ai-plugin.json`** — Legacy plugin-manifest artifact; deprecated for the MCP-only integration
 - **`api_docs/openapi.operations.yaml`** — Normative operations/admin API contract
 - **[devops/MCP_GATEWAY_DESIGN.md](./devops/MCP_GATEWAY_DESIGN.md)** — Azure APIM REST/MCP gateway architecture and Terraform resource plan
 

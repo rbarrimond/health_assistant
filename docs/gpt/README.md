@@ -4,7 +4,7 @@ Version: 2.0.0
 
 This document defines documentation authority boundaries for the Workout Intelligence Agent's MCP-facing behavior, semantics, and tool catalog.
 
-The public integration is the **Health Assistant MCP Server**, exposed by Azure API Management. The Health Assistant REST API is its internal tool-generation backend; ChatGPT must not be configured to call it as a separate REST plugin.
+The public integration is the **Health Assistant MCP Server**, exposed by Azure API Management. The Health Assistant REST API is its internal tool-generation backend; ChatGPT must not be configured to call it through the legacy Custom GPT Actions model.
 
 ## Authority Hierarchy
 

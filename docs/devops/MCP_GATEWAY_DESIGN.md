@@ -4,9 +4,9 @@ Version: 1.0.0
 
 ## Decision Summary
 
-Expose the Health Assistant capabilities to ChatGPT through one Azure API Management (APIM) MCP server. This server is the public integration contract for both the chatbot and ChatGPT plugins/tools; it is not a REST plugin beside an MCP server.
+Expose the Health Assistant capabilities to ChatGPT through one Azure API Management (APIM) MCP server. This server is the public integration contract for the chatbot and its plugins/tools; it replaces the legacy Custom GPT Actions/OpenAPI integration.
 
-The existing Python and Azure Functions REST API remains an internal domain backend, converted into MCP tools by APIM. The legacy ChatGPT Plugin manifest and OpenAPI REST Action surface must not be presented as separate production integrations.
+The existing Python and Azure Functions REST API remains an internal domain backend, converted into MCP tools by APIM. The legacy Custom GPT Actions/OpenAPI integration must not be presented as a separate production integration.
 
 Do not expose the existing Azure Functions hostname directly to ChatGPT or plugin clients in production.
 
@@ -64,7 +64,7 @@ APIM policy requirements:
 - Map the authenticated subject or client ID to a rate-limit counter.
 - Never pass the caller's bearer token to Azure Functions.
 
-The existing `service_http` bearer manifest and REST OpenAPI plugin configuration are not the MCP integration contract. The MCP connector must use APIM MCP authorization and OAuth metadata rather than the legacy manifest. If an opaque fallback credential is required by a ChatGPT integration, APIM may accept a separately provisioned credential, but it must be stored and rotated in Key Vault rather than in plugin source or chat configuration.
+The legacy Custom GPT Actions/OpenAPI configuration is not the MCP integration contract. The MCP connector must use APIM MCP authorization and OAuth metadata rather than the Custom GPT Actions setup. If an opaque fallback credential is required by a ChatGPT integration, APIM may accept a separately provisioned credential, but it must be stored and rotated in Key Vault rather than in ChatGPT configuration.
 
 Athlete identity remains an application parameter:
 
@@ -361,11 +361,11 @@ The ChatGPT chatbot and its plugins/tools must connect to the same APIM MCP serv
 
 - Register the APIM MCP endpoint as the ChatGPT MCP connector/server.
 - Configure Entra OAuth or the supported MCP authorization flow at the MCP server.
-- Remove direct Function hostname, Function-key, plugin-manifest, and legacy REST-Action instructions from user-facing setup.
+- Remove direct Function hostname, Function-key, Custom GPT Actions/OpenAPI, and legacy plugin-manifest artifact instructions from user-facing setup.
 - Keep the MCP tool catalog versioned and health-checked.
 - Treat [openapi.yaml](../../api_docs/openapi.yaml) as the source for generating the internal MCP tool catalog, not as the public ChatGPT transport contract.
 
-Do not configure ChatGPT to call APIM as a legacy REST plugin. A REST import may feed APIM's tool generation, but the transport exposed to ChatGPT remains MCP.
+Do not configure ChatGPT to call APIM through a legacy Custom GPT REST Action. A REST import may feed APIM's tool generation, but the transport exposed to ChatGPT remains MCP.
 
 ## Observability
 
@@ -413,7 +413,7 @@ Do not log access tokens, function keys, OpenAI prompts, or full request bodies.
 3. Add private networking for the Function App and APIM.
 4. Import the source REST API and generate the MCP tool catalog.
 5. Configure MCP tool allowlisting and policy.
-6. Deprecate direct plugin-manifest/OpenAPI routing in favor of the MCP-only integration.
+6. Deprecate Custom GPT Actions/OpenAPI routing in favor of the MCP-only integration.
 7. Validate direct Function host access is blocked.
 8. Validate unauthorized, wrong-audience, read, and memory-write requests.
 9. Register the APIM MCP endpoint in ChatGPT.
@@ -429,5 +429,5 @@ Do not log access tokens, function keys, OpenAI prompts, or full request bodies.
 - Only the documented MCP allowlist is callable.
 - Plugin and MCP requests include correlation context.
 - Read and write policies return correct `429` behavior.
-- ChatGPT uses the APIM MCP endpoint, not the direct Function hostname or REST manifest.
+- ChatGPT uses the APIM MCP endpoint, not the direct Function hostname, legacy Custom GPT Actions, or REST manifest.
 - Secrets are absent from Terraform state, application source, and logs.

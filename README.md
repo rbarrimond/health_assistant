@@ -188,13 +188,13 @@ Planning-context note:
 - `GET /api/planning/context` always attempts OneDrive incremental pre-sync so latest OneDrive deltas are applied before semantic reads.
 - `ONEDRIVE_SYNC_TIMER_SCHEDULE` remains a safety net and does not replace request-time OneDrive planning hydration.
 
-**API Documentation** (for ChatGPT plugin):
+**API Documentation** (source contract and legacy manifest artifacts):
 
 - `PUBLIC_BASE_URL`: Externally reachable base URL (auto-detected if not set)
 - `API_DOCS_DIR`: API documentation directory path (default: `./api_docs`)
-- `PLUGIN_LOGO_URL`: Logo URL for ChatGPT plugin
-- `PLUGIN_CONTACT_EMAIL`: Contact email for plugin manifest
-- `PLUGIN_LEGAL_URL`: Legal/terms URL for plugin manifest
+- `PLUGIN_LOGO_URL`: Legacy plugin-manifest logo URL
+- `PLUGIN_CONTACT_EMAIL`: Legacy plugin-manifest contact email
+- `PLUGIN_LEGAL_URL`: Legacy plugin-manifest legal/terms URL
 
 **Advanced Configuration**:
 
@@ -414,7 +414,7 @@ health_assistant/
 - `POST /api/garmin/physiometrics/sync` - Manual Garmin physiometrics sync (admin)
 - `POST /api/intervals/sync` - Manual Intervals.icu physiometrics sync (admin)
 
-**ChatGPT Plugin** (3 endpoints):
+**Legacy plugin-manifest artifacts** (3 endpoints):
 
 - `GET /api/.well-known/ai-plugin.json` - Plugin manifest
 - `GET /api/openapi.yaml` - OpenAPI specification
@@ -897,7 +897,7 @@ Use Azure Function App Settings or Terraform variables for environment-specific 
 
 - Register the APIM MCP endpoint with ChatGPT.
 - Configure Microsoft Entra OAuth authentication.
-- Do not import the legacy plugin manifest or REST OpenAPI spec as the public ChatGPT transport.
+- Do not configure legacy Custom GPT Actions or import the REST OpenAPI spec as the public ChatGPT transport.
 - Use `api_docs/openapi.yaml` only as the source REST contract for generating MCP tools.
 
 1. **Primary Conversation Flow**:
