@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "Health Assistant - FIT File Processing",
-    "description": "Complete test collection with API coverage across ingestion, config/assets, agent memory, planning/analysis (WorkoutProjection lightweight batch queries), physiometrics CRUD, TrainingState projection endpoints, OneDrive/Garmin/Intervals.icu sync, and OAuth flows. [Updated 2026-03-14: Config update now supports as_of + athlete_info.home_timezone + gear payloads; weekly rollup timezone resolution prioritizes AgentPreferences home-timezone categories (athlete_home_timezone/home_timezone). Semantic API v5.2.0 weekly rollup strict schema + local-timezone fields; Operations API v4.0.0 weekly compute returns canonical status/message/results (legacy top-level aggregate fields removed) and supports weeks for forced multi-week rollup persistence.]",
+    "name": "Health Assistant - MCP and REST Testing",
+    "description": "Manual test collection for the Health Assistant APIM MCP server and the legacy REST backend. The MCP requests test protocol initialization, tool discovery, and tool invocation. REST requests retain Azure Functions direct-testing coverage for ingestion and operations. MCP interface v1.0.0.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -32,6 +32,31 @@
     },
     {
       "key": "function_key",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "mcp_url",
+      "value": "https://REPLACE_WITH_APIM_NAME.azure-api.net/health-assistant-mcp/mcp",
+      "type": "string"
+    },
+    {
+      "key": "mcp_access_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "apim_subscription_key",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "mcp_protocol_version",
+      "value": "2025-06-18",
+      "type": "string"
+    },
+    {
+      "key": "mcp_session_id",
       "value": "",
       "type": "string"
     },
@@ -67,6 +92,223 @@
     }
   ],
   "item": [
+    {
+      "name": "MCP Server (APIM)",
+      "description": "Manual tests against the APIM-hosted Health Assistant MCP server. Set mcp_url, mcp_access_token, and apim_subscription_key collection variables before running.",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{mcp_access_token}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "Initialize MCP Session",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "MCP-Protocol-Version",
+                "value": "{{mcp_protocol_version}}"
+              },
+              {
+                "key": "Ocp-Apim-Subscription-Key",
+                "value": "{{apim_subscription_key}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"initialize\",\n  \"params\": {\n    \"protocolVersion\": \"{{mcp_protocol_version}}\",\n    \"capabilities\": {},\n    \"clientInfo\": {\n      \"name\": \"postman-health-assistant\",\n      \"title\": \"Health Assistant Postman MCP Client\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}"
+            },
+            "url": "{{mcp_url}}",
+            "description": "Initialize an MCP session. Run this first. A session ID returned in mcp-session-id is saved automatically when present."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const sessionId = pm.response.headers.get('mcp-session-id');",
+                  "if (sessionId) {",
+                  "  pm.collectionVariables.set('mcp_session_id', sessionId);",
+                  "}",
+                  "pm.test('MCP initialize returned 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Notify MCP Initialized",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "MCP-Protocol-Version",
+                "value": "{{mcp_protocol_version}}"
+              },
+              {
+                "key": "Ocp-Apim-Subscription-Key",
+                "value": "{{apim_subscription_key}}"
+              },
+              {
+                "key": "Mcp-Session-Id",
+                "value": "{{mcp_session_id}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"method\": \"notifications/initialized\"\n}"
+            },
+            "url": "{{mcp_url}}",
+            "description": "Complete MCP initialization after the initialize response. Some MCP servers require this notification before tools/list."
+          },
+          "response": []
+        },
+        {
+          "name": "List MCP Tools",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "MCP-Protocol-Version",
+                "value": "{{mcp_protocol_version}}"
+              },
+              {
+                "key": "Ocp-Apim-Subscription-Key",
+                "value": "{{apim_subscription_key}}"
+              },
+              {
+                "key": "Mcp-Session-Id",
+                "value": "{{mcp_session_id}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 2,\n  \"method\": \"tools/list\",\n  \"params\": {}\n}"
+            },
+            "url": "{{mcp_url}}",
+            "description": "Discover the MCP tool catalog exposed through APIM."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('MCP tools/list returned 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Call getAgentContext",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "MCP-Protocol-Version",
+                "value": "{{mcp_protocol_version}}"
+              },
+              {
+                "key": "Ocp-Apim-Subscription-Key",
+                "value": "{{apim_subscription_key}}"
+              },
+              {
+                "key": "Mcp-Session-Id",
+                "value": "{{mcp_session_id}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 3,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"getAgentContext\",\n    \"arguments\": {\n      \"athlete_id\": \"{{athlete_id}}\",\n      \"status\": \"active\"\n    }\n  }\n}"
+            },
+            "url": "{{mcp_url}}",
+            "description": "Invoke the agent-context MCP tool through APIM."
+          },
+          "response": []
+        },
+        {
+          "name": "Call getPlanningContext",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "MCP-Protocol-Version",
+                "value": "{{mcp_protocol_version}}"
+              },
+              {
+                "key": "Ocp-Apim-Subscription-Key",
+                "value": "{{apim_subscription_key}}"
+              },
+              {
+                "key": "Mcp-Session-Id",
+                "value": "{{mcp_session_id}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 4,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"getPlanningContext\",\n    \"arguments\": {\n      \"athlete_id\": \"{{athlete_id}}\",\n      \"days\": 45,\n      \"force\": false\n    }\n  }\n}"
+            },
+            "url": "{{mcp_url}}",
+            "description": "Invoke the planning-context MCP tool through APIM."
+          },
+          "response": []
+        }
+      ]
+    },
     {
       "name": "All Test Payloads",
       "item": [
