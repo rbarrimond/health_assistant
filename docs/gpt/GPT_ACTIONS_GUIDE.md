@@ -26,14 +26,17 @@ Behavioral rules and reasoning constraints are governed by the **Workout Intelli
 
 ---
 
-## Conversation Start Checklist
+## Startup for Live-Data Requests
 
-Before the first natural-language response in every session, the agent must automatically invoke the following two MCP tools to load live memory and planning state:
+For the first request that relies on live athlete context, call `getAgentContext` with `athlete_id=rob`. For planning, readiness, or any question whose answer depends on newly synced workouts or physiometrics, follow with `getPlanningContext` using `athlete_id=rob`, `days=45`, and the default `force=false`. Run that refresh before narrower reads that depend on the same fresh data. For historical questions where newly synced data would not change the answer, select the narrowest relevant read tool. Requests that need no live data can be answered directly.
 
-1. `getAgentContext` with `athlete_id=rob`
-2. `getPlanningContext` with `athlete_id=rob`, `days=45`
+If a tool fails, report the missing context and use any verified results that still answer part of the request. If another independent read can help, try it. If authorization is required, ask the user to reconnect Health Assistant (Entra). Defer any guidance that depends on missing data.
 
-If these are not called, you only have static schema/vision context, not current preferences, observations, workload, or readiness signals. The first user-facing response must wait until both calls complete.
+## Source Freshness
+
+`getPlanningContext` is the request-time refresh path. It attempts an incremental OneDrive workout sync on each planning call. Other enabled sources can reuse a recent successful sync. Direct reads such as `listWorkouts` and `getCurrentPhysiometrics` read stored data and do not substitute for this refresh.
+
+A successful planning response can still contain older stored data when a source fails or has not exported a new record. Check the returned workout dates and measurement timestamps when available. If the expected workout or measurement is absent, say it has not appeared in the available data. Use `force=true` only when the athlete explicitly asks for a source refresh or retry. Avoid repeated refresh calls for the same question.
 
 ## ChatGPT Integration Examples
 
@@ -43,7 +46,7 @@ These examples are sequencing illustrations only. For exact tool input and canon
 
 ```text
 -> getAgentContext(athlete_id="rob")
--> getPlanningContext(athlete_id="rob", days=45)
+-> getPlanningContext(athlete_id="rob", days=45, force=false)
 -> Returns: Last hard day, Z2 volume, intensity load, flags
 ```
 
@@ -69,7 +72,7 @@ ChatGPT responds: "Your current FTP is 295 W and LTHR is 178 bpm (per the latest
 1. **Agent context (CALL FIRST)**
 
 - `getAgentContext`
-- **Always call at conversation start** to load user preferences, goals, and active observations.
+- **Call on the first request that needs live athlete context** to load user preferences, goals, and active observations.
 
 2. **Planning context**
 
@@ -121,7 +124,7 @@ ChatGPT responds: "Your current FTP is 295 W and LTHR is 178 bpm (per the latest
 11. **Agent observations**
 
 - `listAgentObservations`
-- Use to list observations. `addAgentObservation` and `updateAgentObservation` mutate memory and must use the MCP authorization and confirmation rules.
+- Use to list observations. `addAgentObservation` and `updateAgentObservation` change persistent memory and require explicit user confirmation under the Control Layer Instructions.
 
 <!-- markdownlint-enable MD029 -->
 
@@ -129,4 +132,4 @@ ChatGPT responds: "Your current FTP is 295 W and LTHR is 178 bpm (per the latest
 
 ## MCP Authentication
 
-The Workout Intelligence Agent authenticates to the Health Assistant MCP Server through the MCP authorization contract. APIM validates the caller token, applies the MCP product policy, and supplies the private Azure Functions backend credential. ChatGPT must not receive or store Azure Functions keys.
+Workout Intelligence Agent uses the connected **Health Assistant (Entra)** plugin. APIM verifies the delegated `mcp.access` scope, the approved Entra client, and the approved Entra user. APIM supplies the Azure Functions credential on the backend. The Control Layer Instructions govern when to ask before a write.

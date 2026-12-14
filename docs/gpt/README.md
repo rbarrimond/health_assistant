@@ -6,7 +6,7 @@ This document defines documentation authority boundaries for the Workout Intelli
 
 The public integration is the **Health Assistant MCP Server**, exposed by Azure API Management. The Health Assistant REST API is its internal tool-generation backend; ChatGPT must not be configured to call it through the legacy Custom GPT Actions model.
 
-## Authority Hierarchy
+## Authority by Subject
 
 1. The **Health Assistant MCP Server catalog** is authoritative for GPT-facing tool discovery:
    - tool names and descriptions
@@ -20,7 +20,7 @@ The public integration is the **Health Assistant MCP Server**, exposed by Azure 
 5. `SEMANTIC_LAYER_API.md` is authoritative for semantic interpretation and coaching-language intent.
 6. `AGENT_MEMORY.md` is authoritative for memory storage boundaries and lifecycle semantics.
 
-If documents conflict, follow the highest item in this list.
+Apply each source within its stated subject. The Control Layer Instructions govern safety, behavior, and write confirmation. Use the live MCP catalog for callable tool contracts, the source OpenAPI for the backend contract, and live tool responses for current facts.
 
 ## Routing Guide
 

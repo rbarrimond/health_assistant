@@ -219,7 +219,7 @@ The agent exists because dashboards plateau.
 
 ## 5. The Memory + Context Contract (Key Insight)
 
-The agent loads runtime context from two endpoints:
+For requests that need live context, the agent loads memory first and adds planning context for planning, readiness, or requests that depend on newly synced data:
 
 1. **Agent memory** (`getAgentContext`) — preferences, goals, and active observations
 2. **Planning context** (`getPlanningContext`) — recent workouts, rollups, flags

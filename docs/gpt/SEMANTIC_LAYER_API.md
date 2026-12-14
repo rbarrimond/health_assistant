@@ -37,7 +37,7 @@ Use planning context first for short-horizon decisions, then invoke narrower too
 
 ### Retrieval Strategy (Cognitive)
 
-1. Invoke **getAgentContext** and **getPlanningContext** before first user-facing guidance.
+1. Load live athlete context for data-dependent requests. Use planning context for planning, readiness, and answers that depend on newly synced data. Follow the startup and recovery rules in `GPT_ACTIONS_GUIDE.md`.
 2. Prefer **summary views first** (planning, weekly rollups, zones, efficiency).
 3. Use **detail views on demand** (workout detail and lap detail) only when summary payloads are insufficient.
 4. Use **memory writes intentionally** (preferences/observations) for durable user constraints and persistent coaching facts.
@@ -49,8 +49,8 @@ For tool-level contract details and examples, use the Health Assistant MCP Serve
 
 ## Scope Protections
 
-- `athlete_id` scoping (Phase 1 default behavior: `rob`)
-- Scope limits are enforced by MCP input constraints and APIM policy.
+- `athlete_id` selects the athlete’s records and generally defaults to `rob`.
+- APIM authorizes the caller independently by delegated scope, Entra client ID, and Entra user object ID. Tool input bounds constrain retrieval.
 - Summary-first response philosophy (time series requested explicitly)
 - Prefer bounded windows over broad historical sweeps unless the user asks for longitudinal analysis.
 

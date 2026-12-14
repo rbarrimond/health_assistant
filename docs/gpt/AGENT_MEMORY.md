@@ -32,7 +32,7 @@ This document covers memory storage semantics. Behavior authority lives in:
 │ (ChatGPT)       │
 └────────┬────────┘
          │
-         │ 1. Invoke getAgentContext (conversation start)
+         │ 1. Invoke getAgentContext (when needed)
          │
 ┌────────▼────────────────────────────────────────┐
 │ Agent Memory Handler                            │
