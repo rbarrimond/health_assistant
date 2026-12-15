@@ -188,13 +188,13 @@ Planning-context note:
 - `GET /api/planning/context` always attempts OneDrive incremental pre-sync so latest OneDrive deltas are applied before semantic reads.
 - `ONEDRIVE_SYNC_TIMER_SCHEDULE` remains a safety net and does not replace request-time OneDrive planning hydration.
 
-**API Documentation** (for ChatGPT plugin):
+**API Documentation** (source contract and legacy manifest artifacts):
 
 - `PUBLIC_BASE_URL`: Externally reachable base URL (auto-detected if not set)
 - `API_DOCS_DIR`: API documentation directory path (default: `./api_docs`)
-- `PLUGIN_LOGO_URL`: Logo URL for ChatGPT plugin
-- `PLUGIN_CONTACT_EMAIL`: Contact email for plugin manifest
-- `PLUGIN_LEGAL_URL`: Legal/terms URL for plugin manifest
+- `PLUGIN_LOGO_URL`: Legacy plugin-manifest logo URL
+- `PLUGIN_CONTACT_EMAIL`: Legacy plugin-manifest contact email
+- `PLUGIN_LEGAL_URL`: Legacy plugin-manifest legal/terms URL
 
 **Advanced Configuration**:
 
@@ -414,7 +414,7 @@ health_assistant/
 - `POST /api/garmin/physiometrics/sync` - Manual Garmin physiometrics sync (admin)
 - `POST /api/intervals/sync` - Manual Intervals.icu physiometrics sync (admin)
 
-**ChatGPT Plugin** (3 endpoints):
+**Legacy plugin-manifest artifacts** (3 endpoints):
 
 - `GET /api/.well-known/ai-plugin.json` - Plugin manifest
 - `GET /api/openapi.yaml` - OpenAPI specification
@@ -512,18 +512,18 @@ health_assistant/
 
 **Workout Intelligence Agent**:
 
-- Custom GPT with Actions integration
+- Health Assistant MCP Server plugin
 - Primary context loader at conversation start
 - Summary-first responses with data citations
 - Tradeoff analysis and uncertainty communication
 - Long-term memory via Agent Memory System
 
-**GPT Actions Configuration**:
+**MCP Configuration**:
 
-- OpenAPI 3.0 specification
-- Function key authentication
-- Plugin manifest with metadata
-- Logo and branding support
+- APIM-hosted MCP server
+- Microsoft Entra OAuth bearer authentication
+- Tool catalog generated from the source REST OpenAPI contract
+- APIM policy for allowlisting, rate limits, and backend credential isolation
 
 ## Local Development
 
@@ -883,39 +883,40 @@ Use Azure Function App Settings or Terraform variables for environment-specific 
 
 ## Integration with ChatGPT
 
-**Complete guide**: See [docs/GPT_ACTIONS_GUIDE.md](./docs/gpt/GPT_ACTIONS_GUIDE.md)
+**Complete guide**: See [docs/gpt/GPT_ACTIONS_GUIDE.md](./docs/gpt/GPT_ACTIONS_GUIDE.md)
 
-### Plugin Configuration
+### MCP Plugin Configuration
 
-1. **Create Custom GPT** in ChatGPT:
+1. **Create the Workout Intelligence Agent** in ChatGPT:
 
 - Go to: <https://chat.openai.com/gpts/editor>
 - Configure name: "Workout Intelligence Agent"
-- Add instructions (see [docs/INSTRUCTIONS.md](./docs/gpt/INSTRUCTIONS.md))
+- Add instructions (see [INSTRUCTIONS.md](./docs/gpt/INSTRUCTIONS.md))
 
-1. **Configure Actions**:
+2. **Configure the MCP server**:
 
-- Import OpenAPI spec from: `https://<your-function-app>.azurewebsites.net/api/openapi.yaml`
-- Add function key authentication: `?code=<function_key>`
-- Configure plugin manifest: `https://<your-function-app>.azurewebsites.net/api/.well-known/ai-plugin.json`
+- Register the APIM MCP endpoint with ChatGPT.
+- Configure Microsoft Entra OAuth authentication.
+- Do not configure legacy Custom GPT Actions or import the REST OpenAPI spec as the public ChatGPT transport.
+- Use `api_docs/openapi.yaml` only as the source REST contract for generating MCP tools.
 
 1. **Primary Conversation Flow**:
 
    ```text
-   1. Agent loads context: GET /api/agent/context?athlete_id=rob
-   2. Agent retrieves planning data: GET /api/planning/context?days=45
+   1. Agent invokes getAgentContext
+   2. Agent invokes getPlanningContext with days=45
    3. Agent analyzes and provides recommendations
    4. User asks follow-up questions
-   5. Agent queries specific workouts/metrics as needed
+   5. Agent invokes specific workout or metric tools as needed
    ```
 
 ### Agent Memory System
 
-The GPT maintains long-term awareness through:
+The Workout Intelligence Agent maintains long-term awareness through:
 
 - **Preferences**: Training goals, phase, sport preferences, FTP test cadence
 - **Observations**: Active patterns, flags, insights with workout references
-- **Context Loading**: Automatic at conversation start via `/api/agent/context`
+- **Context Loading**: Automatic at conversation start via `getAgentContext`
 
 See [docs/AGENT_MEMORY.md](./docs/gpt/AGENT_MEMORY.md) for detailed architecture.
 

@@ -1,25 +1,25 @@
-# Semantic Access Layer API (GPT)
+# Health Assistant MCP Semantic Layer
 
-Version: 8.1.1
+Version: 9.0.0
 
-The Semantic Access Layer is the **read + agent-memory write API** for ChatGPT Actions. It exposes meaningful, human-centric questions about training data rather than raw table access.
+The Health Assistant MCP Server is the **read + agent-memory write tool surface** for the Workout Intelligence Agent. It exposes meaningful, human-centric training tools rather than raw table access. Azure API Management generates these tools from the source REST API.
 
 > **Document role:** Semantic interpretation and cognitive direction.
 >
-> **Behavior authority:** Safety and reasoning policy are governed by the **Custom GPT Control Layer Instructions**.
+> **Behavior authority:** Safety and reasoning policy are governed by the **Workout Intelligence Agent Control Layer Instructions**.
 >
-> **Contract authority:** Endpoint paths, parameters, request/response schemas, auth requirements, and canonical examples are defined in the **configured Custom GPT Actions schema**.
+> **Contract authority:** Tool names, descriptions, input/output schemas, auth requirements, and canonical examples are defined in the **Health Assistant MCP Server catalog**. The source REST contract remains `api_docs/openapi.yaml`.
 >
 > - Agent-memory architecture and storage semantics: `AGENT_MEMORY.md`
 > - GPT call ordering: `GPT_ACTIONS_GUIDE.md`
 
 ## Knowledge Base Constraints
 
-- The Custom GPT knowledge base is a flat uploaded document set.
+- The ChatGPT knowledge base is a flat uploaded document set.
 - Repo-relative links are not reliable at runtime.
 - Cross-references should use uploaded document names.
 
-**Phase 1 Note:** This system is currently deployed for single-athlete use. Most endpoints default `athlete_id` to `"rob"` when not provided. Multi-athlete architecture exists, but strict enforcement is deferred to Phase 2.
+**Phase 1 Note:** This system is currently deployed for single-athlete use. Most tools default `athlete_id` to `"rob"` when not provided. Multi-athlete architecture exists, but strict enforcement is deferred to Phase 2.
 
 ---
 
@@ -33,24 +33,24 @@ The semantic layer answers **meaningful questions** about training, not raw data
 
 "Given what I've actually done, what does tomorrow look like?"
 
-Use planning context first for short-horizon decisions, then pull narrower endpoint slices only when deeper detail is required.
+Use planning context first for short-horizon decisions, then invoke narrower tools only when deeper detail is required.
 
 ### Retrieval Strategy (Cognitive)
 
-1. Load **agent context** and **planning context** before first user-facing guidance.
+1. Load live athlete context for data-dependent requests. Use planning context for planning, readiness, and answers that depend on newly synced data. Follow the startup and recovery rules in `GPT_ACTIONS_GUIDE.md`.
 2. Prefer **summary views first** (planning, weekly rollups, zones, efficiency).
 3. Use **detail views on demand** (workout detail and lap detail) only when summary payloads are insufficient.
 4. Use **memory writes intentionally** (preferences/observations) for durable user constraints and persistent coaching facts.
 5. Avoid endpoint over-fetching when a narrower question can be answered from already loaded context.
 
-For endpoint-level contract details and examples, see the configured Custom GPT Actions schema.
+For tool-level contract details and examples, use the Health Assistant MCP Server catalog.
 
 ---
 
 ## Scope Protections
 
-- `athlete_id` scoping (Phase 1 default behavior: `rob`)
-- Scope limits are enforced as parameter `maximum` constraints in the configured Custom GPT Actions schema.
+- `athlete_id` selects the athlete’s records and generally defaults to `rob`.
+- APIM authorizes the caller independently by delegated scope, Entra client ID, and Entra user object ID. Tool input bounds constrain retrieval.
 - Summary-first response philosophy (time series requested explicitly)
 - Prefer bounded windows over broad historical sweeps unless the user asks for longitudinal analysis.
 
@@ -91,7 +91,7 @@ This layer:
 - **Shapes data for reasoning** — coherent payloads optimized for LLM planning
 - **Constrains scope** — explicit bounds for performance and reliability
 - **Encodes domain semantics** — training-language contracts, not raw-table exposure
-- **Stays stable** — contract-driven integrations for GPT Actions
+- **Stays stable** — versioned MCP tool contracts
 
 ---
 
@@ -108,7 +108,7 @@ This layer:
 
 - **Date handling**: use ISO date/time inputs; assume UTC unless offset is explicit.
 - **Error semantics**: invalid parameters return 4xx; unexpected failures return 5xx.
-- **Projection strategy**: endpoint-level projection behavior is defined in the configured Custom GPT Actions schema.
+- **Projection strategy**: tool-level projection behavior is defined in the MCP catalog and source OpenAPI contract.
 - **Agent memory usage**: preference/observation records are intended for persistent context grounding, not derived analytics.
 
 ## Out of Scope For This Document
@@ -117,6 +117,6 @@ This layer:
 - method/parameter contract details
 - request/response payload examples
 
-Those remain canonical in the configured Custom GPT Actions schema.
+Those remain canonical in the Health Assistant MCP Server catalog.
 
-For schema details and concrete payload examples, use the configured Custom GPT Actions schema.
+For schema details and concrete payload examples, use the Health Assistant MCP Server catalog.

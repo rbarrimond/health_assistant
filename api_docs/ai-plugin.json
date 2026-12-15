@@ -3,7 +3,7 @@
   "name_for_human": "Health Assistant",
   "name_for_model": "health_assistant_metrics",
   "description_for_human": "Deterministic workout and physiometric assistant for ChatGPT.",
-  "description_for_model": "Access deterministic workout and physiometric metrics. Retrieve current snapshots, historical trends, and post explicit metric updates with source attribution. No LLM-derived metrics.",
+  "description_for_model": "Access deterministic workout and physiometric metrics. Retrieve current snapshots and historical trends, and manage athlete preferences and observations. Workout and physiometric metric updates are outside this conversational surface. No LLM-derived metrics.",
   "logo_url": "https://health-assistant.azurewebsites.net/logo.svg",
   "contact_email": "robert@barrimond.com",
   "legal_info_url": "https://github.com/rbarrimond/health_assistant/blob/main/README.md",
