@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Health Assistant API (Operations)
-  version: "4.9.0"
+  version: "5.0.0"
   description: |
     Operational and administrative API for ingestion, configuration, integrations, and plugin assets.
     Complements the semantic GPT-facing specification with platform control-plane and runtime support endpoints.
@@ -422,8 +422,14 @@ paths:
               schema:
                 type: string
   /api/withings/webhook:
+    head:
+      operationId: verifyWithingsWebhook
+      summary: Verify webhook reachability during subscription
+      responses:
+        '200':
+          description: Reachable
     get:
-      summary: Receive Withings webhook notifications
+      summary: Check the linked account and queue authenticated measurement sync for weight notifications
       operationId: getWithingsWebhook
       parameters:
         - name: userid
@@ -447,6 +453,8 @@ paths:
           schema:
             type: string
       responses:
+        '503':
+          description: Queue or storage unavailable, or notification limit reached. Retry later.
         '200':
           description: Acknowledged after normalizing webhook fields from query parameters
           content:
@@ -460,7 +468,7 @@ paths:
               schema:
                 type: string
     post:
-      summary: Receive Withings webhook notifications
+      summary: Check the linked account and queue authenticated measurement sync for weight notifications
       operationId: postWithingsWebhook
       description: Empty verification pings return OK. Notifications use form or query fields. Acknowledgment does not imply ingestion.
       requestBody:
@@ -470,6 +478,8 @@ paths:
             schema:
               $ref: '#/components/schemas/WithingsWebhookPayload'
       responses:
+        '503':
+          description: Queue or storage unavailable, or notification limit reached. Retry later.
         '200':
           description: Acknowledged after normalizing webhook fields from form payload
           content:
@@ -660,11 +670,8 @@ paths:
     get:
       summary: OneDrive OAuth callback
       operationId: onedriveCallback
-      description: |
-        Inherits Function authorization. The code query parameter carries the provider's OAuth code.
-        A standard browser redirect cannot supply the separate Function header. See the deployment guide.
-      security:
-        - FunctionKeyHeader: []
+      description: Browser callback. The provider code and a single-use state from the protected authorization endpoint are required. State expires after ten minutes.
+      security: []
       parameters:
         - name: code
           in: query
@@ -673,10 +680,7 @@ paths:
             type: string
         - name: state
           in: query
-          schema:
-            type: string
-        - name: athlete_id
-          in: query
+          required: true
           schema:
             type: string
       responses:
@@ -687,7 +691,7 @@ paths:
               schema:
                 type: string
         '400':
-          description: Missing authorization code
+          description: Missing code or invalid, expired or reused state
           content:
             text/plain:
               schema:

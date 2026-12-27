@@ -1,9 +1,9 @@
 # Monitoring Health Assistant
 
-Use the shared Application Insights resource for Function health and the APIM diagnostic setting for gateway events. [host.json](../../host.json) enables sampling with a target of 20 telemetry items per second. [Python logging](../../TrainingAnalyticsPlatform/platform/logging_setup.py) provides JSON formatting. Use correlation identifiers where available and keep credentials and athlete payloads out of diagnostic examples.
+Use shared Application Insights to track Function health, MCP failures and queue retries. Do not log bearer tokens, consent URLs or athlete payloads.
 
 - Check storage reachability with `GET /api/health`. Correlate deployment time with request failures and duration.
-- Separate OAuth failures and gateway throttling from Function and provider errors. For stale planning results, inspect the pre-sync outcome per source and the age of the latest records.
+- Separate OAuth failures and MCP throttling from Function and provider errors. For stale planning results, inspect the pre-sync outcome per source and the age of the latest records.
 - Monitor timer executions and both queue consumers. See [scheduled work](../../README.md#scheduled-work).
 - The Power BI sections below describe optional reporting. OneDrive ingestion uses Microsoft Graph. Queryable workout fields live in Tables and detailed metrics in Blob Storage. Verify the data source behind each visualization before using it.
 

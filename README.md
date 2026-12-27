@@ -80,7 +80,7 @@ Semantic Layer API (read + operations surfaces)
         └── /api/health (health check)
     ↓
 Read Interfaces
-├── Workout Intelligence Agent via Entra OAuth and APIM MCP
+├── Workout Intelligence Agent via Entra OAuth and native MCP
 ├── Power BI Dashboards (training analytics visualization)
 └── Application Insights (system monitoring & telemetry)
 ```
@@ -366,7 +366,7 @@ health_assistant/
 
 ### HTTP and MCP contracts
 
-[Both OpenAPI documents](api_docs/README.md) cover 41 HTTP operations on 38 paths. The semantic spec supplies 18 MCP tools plus a health diagnostic. The operations spec covers direct administration, provider integration, manual ingestion, queue status and the legacy assets. Both specs include health and two training-state reads.
+[Both OpenAPI documents](api_docs/README.md) cover 42 REST operations on 38 paths. The semantic spec supplies 18 MCP tools plus a health diagnostic. The operations spec covers direct administration, provider integration, manual ingestion, queue status and the legacy assets. Both specs include health and two training-state reads.
 
 ### Scheduled work
 
@@ -381,7 +381,7 @@ The [Function bindings](function_app.py) define the following defaults in UTC. E
 | Weekly rollups | Monday 05:00 | Fixed binding |
 | Backup export | Daily 02:00 | Fixed binding |
 
-Two queue triggers consume asynchronous ingestion and deferred retries. Defaults are `async-ingestion` and `rate-limit-deferrals`. Check `ONEDRIVE_ASYNC_QUEUE_NAME` and `DEFERRED_RETRY_QUEUE_NAME` against infrastructure settings.
+Three queue triggers consume Withings notifications (`WITHINGS_QUEUE`), asynchronous ingestion and deferred retries. Defaults are `async-ingestion` and `rate-limit-deferrals`. Check `ONEDRIVE_ASYNC_QUEUE_NAME` and `DEFERRED_RETRY_QUEUE_NAME` against infrastructure settings.
 
 ### 🎯 API Design Principles
 
@@ -432,7 +432,7 @@ Two queue triggers consume asynchronous ingestion and deferred retries. Defaults
 
 The [storage layer](TrainingAnalyticsPlatform/storage/storage_infrastructure.py) manages 15 Azure tables. [Terraform provisions seven of them](docs/devops/DEPLOYMENT.md#infrastructure-and-storage). `Workouts` holds a queryable subset. The `workouts` Blob container holds `{workout_id}/metadata.json`, `canonical.parquet` and lap artifacts. See the [ingestion contract](docs/devops/data_architecture/INGESTION_SCHEMA.md) for versions and payloads. The training-state routes compute their results on demand.
 
-At the Function host, `GET /api/health`, `GET /api/withings/callback` and `GET` or `POST /api/withings/webhook` allow anonymous access. All other HTTP operations require Function authorization, including memory reads and the OneDrive callback. The MCP client authenticates to APIM with Microsoft Entra OAuth. APIM supplies the backend Function key. See [gateway policy and limitations](docs/devops/MCP_GATEWAY_DESIGN.md).
+The [native MCP endpoint](docs/devops/MCP_GATEWAY_DESIGN.md) validates Entra tokens. Direct REST calls require Function authorization except health, provider callbacks and Withings notifications.
 
 ## Local Development
 
@@ -640,7 +640,7 @@ Application Insights telemetry is automatically sent when the connection string 
 
 ## Integration with OneDrive Personal
 
-See [OneDrive setup](docs/devops/BACKENDS.md#healthfit-onedrive-integration). The consent flow uses delegated OAuth. The callback inherits Function authentication and needs separate verification before fresh authorization. Keep the Function credential distinct from the OAuth authorization code.
+See [OneDrive setup](docs/devops/BACKENDS.md#healthfit-onedrive-integration). The browser supplies the provider `code` and the latest server-issued `state`. Both callbacks are anonymous at the Function host. The protected authorization endpoint binds a single-use state to the configured athlete for ten minutes. Restart consent after expiry or a failed exchange.
 
 ### Sync Behavior
 
@@ -669,7 +669,7 @@ See [OneDrive setup](docs/devops/BACKENDS.md#healthfit-onedrive-integration). Th
 - Redirect back to callback endpoint
 - Refresh token persisted in Table Storage
 
-3. **Fetch measurements** with authenticated `POST /api/withings/sync`. Check the returned sync result and `Physiometrics` dates. The callback attempts a webhook subscription. The notification handler acknowledges messages without fetching or queueing measurements.
+3. **Fetch measurements** with authenticated `POST /api/withings/sync`. Check the returned sync result and `Physiometrics` dates. The callback attempts a webhook subscription. The webhook accepts HEAD and empty verification pings. For a linked weight notification the app queues a sync in `withings-webhooks`. The worker rechecks the link and calls the authenticated checkpoint-based sync. Notification fields never supply measurements or advance the checkpoint. Check retries and the poison queue on failure.
 
 ### Supported Metrics
 
@@ -682,7 +682,7 @@ See [OneDrive setup](docs/devops/BACKENDS.md#healthfit-onedrive-integration). Th
 
 ## Integration with ChatGPT
 
-The [tool guide](docs/gpt/GPT_ACTIONS_GUIDE.md) describes how the Workout Intelligence Agent uses Health Assistant (Entra). The [gateway guide](docs/devops/MCP_GATEWAY_DESIGN.md) covers the APIM URL and OAuth setup. Do not import the backend REST spec as a ChatGPT Action.
+The [tool guide](docs/gpt/GPT_ACTIONS_GUIDE.md) describes how the Workout Intelligence Agent uses Health Assistant (Entra). The [MCP guide](docs/devops/MCP_GATEWAY_DESIGN.md) covers the native URL and OAuth setup. Do not import the backend REST spec as a ChatGPT Action.
 
 1. Skip live calls for questions that need no athlete data. Start the first data-dependent request with `getAgentContext`.
 2. Use `getPlanningContext` for readiness, planning or fresh-source questions. Its default window is 45 days. Reserve `force=true` for an explicit refresh request.
@@ -760,7 +760,7 @@ Returns HTTP 503 with `"status": "degraded"` if storage connectivity fails.
 
 ## Performance & Scaling
 
-The app shares a B2 plan. Measure planning latency with and without provider sync, inspect queue age and distinguish APIM throttling from provider delays. See [scaling and performance](docs/devops/DEPLOYMENT.md#scaling-and-performance).
+The app shares a B2 plan. Measure planning latency with and without provider sync, inspect queue age and distinguish MCP throttling from provider delays. See [scaling and performance](docs/devops/DEPLOYMENT.md#scaling-and-performance).
 
 ## Documentation
 

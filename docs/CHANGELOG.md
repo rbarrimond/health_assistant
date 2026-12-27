@@ -10,6 +10,12 @@ Change history for the Health Assistant / Workout Intelligence Agent system. Ent
 
 ## Unreleased
 
+### Native MCP [application v6.0.0, semantic API v9.1.0, operations API v5.0.0]
+
+- **BREAKING** Connect Health Assistant (Entra) to the Function App’s `/api/mcp` endpoint. The worker validates the existing delegated scope and restricts all 18 tools to the configured athlete. Existing REST paths retain `/api`.
+- Both provider callbacks require short-lived single-use state. Restart any outstanding authorization. OneDrive accepts browser callbacks without a Function key.
+- Added Withings HEAD verification, linked-account checks and an asynchronous measurement sync. Provision `HealthSecurity` and `WITHINGS_QUEUE` before deployment. No changes to workout or physiometric schemas.
+
 ### Constitutional sweep against `0476afc`
 
 - Documented the installed Workout Intelligence Agent v5.0.0 instructions, bundled reference routing, freshness checks and confirmation for all four memory writes. Updated the routing guide to v2.0.1, agent memory to v2.3.1 and the tool guide to v5.0.1.

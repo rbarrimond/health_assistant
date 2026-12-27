@@ -26,7 +26,7 @@ When asked for a **constitutional sweep**, report the starting revision, discrep
 
 1. Read `docs/README.md` and the authority map in `docs/gpt/README.md`. Compare the Workout Intelligence Agent's instructions and bundled references with the repository. Check startup, refresh, confirmation for all memory writes and handling of missing evidence. Never fetch athlete records to verify tool metadata.
 2. Enumerate HTTP methods, route prefix, effective auth levels, timers and queues from `function_app.py` and `host.json`. Compare the union of both OpenAPI files and the Postman examples with those bindings. Check request defaults, status codes, schemas and references against handlers and tests.
-3. Compare semantic operation IDs and inputs with the Terraform `mcp_tools` allowlist and connected Health Assistant (Entra) catalog when available. Separate the OAuth policy at APIM from Function authentication. Check which controls are implemented and which remain design proposals.
+3. Compare semantic operation IDs and inputs with the native `health_mcp._HANDLERS` allowlist and connected Health Assistant (Entra) catalog when available. Separate the MCP bearer policy from Function authentication. Check which controls are implemented and which remain design proposals.
 4. Trace storage initialization, canonical artifacts, version constants, source freshness and computed projections through `TrainingAnalyticsPlatform/` and `docs/devops/data_architecture/`. Apply Section III to persisted changes. Distinguish provisioned tables from populated data.
 5. Check dependencies, CI triggers, package exclusions, target, deployment credentials and referenced paths against the repository and companion Terraform. Correct stale documents and examples, record the changes in `docs/CHANGELOG.md` and flag implementation gaps separately. Keep a documentation sweep scoped to documentation and examples.
 6. Run Section XII. Report tests, coverage, skipped integrations, contract differences and anything that still needs live verification. Distinguish changes in Git from deployment, catalog import and plugin publication.
@@ -267,8 +267,8 @@ This application depends on infrastructure provisioned by the **azure-infra** re
 The [Terraform root](https://github.com/rbarrimond/azure-infra/blob/main/main.tf) wires three modules.
 
 - `core` provides the shared B2 App Service plan, Key Vault, DNS, Application Insights and Log Analytics.
-- `health-assistant` owns the Linux Function App, managed identity, app settings, storage, seven declared tables and provider secrets. The Python storage layer manages a larger set. Check [the deployment guide](../docs/devops/DEPLOYMENT.md) before changing either side.
-- `health-assistant-mcp` configures Basic v2 APIM, the source API, MCP tools, Entra resource and backend key reference. Check the [gateway contract](../docs/devops/MCP_GATEWAY_DESIGN.md) before changing an operation ID, scope or authorization policy.
+- `health-assistant` owns the Linux Function App, managed identity, app settings, storage, eight declared tables and provider secrets. The Python storage layer manages a larger set. Check [the deployment guide](../docs/devops/DEPLOYMENT.md) before changing either side.
+- `health-assistant-mcp` configures the Entra resource and native MCP settings. Check the [gateway contract](../docs/devops/MCP_GATEWAY_DESIGN.md) before changing an operation ID, scope or authorization policy.
 
 Coordinate resource, identity and setting changes in `azure-infra` before deploying dependent code. Review the Terraform plan against the target environment. Keep credentials out of Git and documentation. This repository owns payload semantics and schema versions.
 

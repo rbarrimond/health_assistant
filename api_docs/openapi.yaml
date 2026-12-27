@@ -1,11 +1,11 @@
 openapi: 3.1.0
 info:
   title: Health Assistant API (Semantic/ChatGPT)
-  version: "9.0.1"
+  version: "9.1.0"
   description: |
     Source REST API for the Health Assistant MCP tool catalog. It exposes athlete memory, planning context, workout retrieval, physiometrics, and computed training-state signals.
 
-    This contract is an APIM MCP tool-generation source, not the legacy Custom GPT Actions contract. Internal ingestion, OAuth, webhook, backup, configuration, and operations endpoints are excluded from the public MCP catalog.
+    The native MCP adapter reads tool inputs from this contract and selects operations using an explicit allowlist. Internal ingestion, OAuth, webhook, backup, configuration, and operations endpoints are excluded from the public MCP catalog.
 
     MCP workflow:
     - Load agent context on the first live-data request. Follow with planning context for readiness, planning or freshness-dependent questions.
@@ -16,7 +16,7 @@ info:
     - Do not change workout or physiometric records through this tool surface.
     - Never infer canonical metrics or coaching evidence absent from the retrieved data.
 
-    **Authentication**: Bearer token at the MCP gateway. The legacy Custom GPT Actions authentication contract is deprecated.
+    **Authentication**: Entra bearer token at /api/mcp. Direct protected REST access requires a Function key.
 
     Response compression contract:
     - Clients may request gzip by sending `Accept-Encoding: gzip`.
@@ -2830,7 +2830,7 @@ components:
     BearerToken:
       type: http
       scheme: bearer
-      description: Bearer token authentication for the MCP gateway. It validates gateway authorization; the token is not forwarded to the Azure Functions backend.
+      description: The native MCP adapter validates the delegated token and binds the configured athlete before dispatch. Direct REST operations use Function authorization.
     FunctionKey:
       type: apiKey
       in: query

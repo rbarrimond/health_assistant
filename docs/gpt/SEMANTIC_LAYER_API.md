@@ -48,7 +48,7 @@ For tool-level contract details and examples, use the Health Assistant MCP Serve
 ## Scope Protections
 
 - `athlete_id` selects the athlete’s records and generally defaults to `rob`.
-- APIM checks delegated scope and any configured client and user allowlists. These policies do not map the caller to the requested `athlete_id`.
+- Native MCP binds the approved user to the configured athlete. A different `athlete_id` is rejected.
 - Summary-first response philosophy (time series requested explicitly)
 - Prefer bounded windows over broad historical sweeps unless the user asks for longitudinal analysis.
 

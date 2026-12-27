@@ -14,7 +14,7 @@ Documentation is organized by audience:
 
 ## Health Assistant MCP Plugin Integration
 
-The Workout Intelligence Agent uses **Health Assistant (Entra)**. APIM exposes the MCP endpoint and verifies delegated OAuth tokens. The Function App serves REST operations. The [gateway guide](devops/MCP_GATEWAY_DESIGN.md) distinguishes implemented policies from design goals.
+The Workout Intelligence Agent uses **Health Assistant (Entra)** and [native MCP](devops/MCP_GATEWAY_DESIGN.md) on the Function App.
 
 ## Agent instructions and bundled references
 
@@ -58,7 +58,7 @@ Athlete-specific and training-specific knowledge:
 - **`api_docs/openapi.yaml`** — Source REST contract used to generate and validate MCP tools
 - **`api_docs/ai-plugin.json`** — Legacy plugin-manifest artifact; deprecated for the MCP-only integration
 - **`api_docs/openapi.operations.yaml`** — Normative operations/admin API contract
-- **[devops/MCP_GATEWAY_DESIGN.md](./devops/MCP_GATEWAY_DESIGN.md)** — Azure APIM REST/MCP gateway architecture and Terraform resource plan
+- **[devops/MCP_GATEWAY_DESIGN.md](./devops/MCP_GATEWAY_DESIGN.md)** — Native MCP, Entra authorization and tool dispatch
 
 ### Development
 
@@ -78,8 +78,8 @@ Athlete-specific and training-specific knowledge:
 
 ### For Health Assistant MCP Plugin Setup
 
-1. Check the [deployment guide](devops/DEPLOYMENT.md) and verify the APIM resource metadata, Entra scope and client access.
-2. Compare the [source contracts](../api_docs/README.md), Terraform allowlist and live tool catalog.
+1. Check the [deployment guide](devops/DEPLOYMENT.md) and verify the MCP resource metadata, Entra scope and client access.
+2. Compare the [source contracts](../api_docs/README.md), native adapter allowlist and live tool catalog.
 3. Connect Health Assistant (Entra) and use the Workout Intelligence Agent control layer and bundled references. Keep Function credentials out of the connector. Publishing a plugin is separate from merging documentation.
 
 ### For Developers

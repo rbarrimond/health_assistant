@@ -7,20 +7,6 @@ import azure.functions as func
 import function_app
 
 
-class TestFunctionAppStateHelpers:
-    def test_build_onedrive_state_contains_athlete_prefix(self) -> None:
-        state = function_app._build_onedrive_state("rob")
-
-        assert state.startswith("rob|")
-        assert len(state.split("|", 1)) == 2
-
-    def test_get_athlete_id_from_state_handles_missing_and_empty(self) -> None:
-        assert function_app._get_athlete_id_from_state(None) is None
-        assert function_app._get_athlete_id_from_state("") is None
-        assert function_app._get_athlete_id_from_state("rob|1715000000") == "rob"
-        assert function_app._get_athlete_id_from_state("|1715000000") is None
-
-
 class TestFunctionAppRequestHelpers:
     def test_extract_request_id_prefers_header_priority(self) -> None:
         req = MagicMock(spec=func.HttpRequest)
