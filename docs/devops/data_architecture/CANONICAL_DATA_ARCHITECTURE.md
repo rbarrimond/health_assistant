@@ -397,7 +397,7 @@ Most fields use single-source ownership. A small set of training baseline metric
 
 The [wellness handlers](../../../TrainingAnalyticsPlatform/handlers/wellness_sync.py) implement provider-specific sync. See [backend setup](../BACKENDS.md) for OAuth and [scheduled work](../../../README.md#scheduled-work) for the timer defaults.
 
-- Withings notifications reach `/api/withings/webhook`. The handler acknowledges and logs notifications. Use `POST /api/withings/sync` for a measurement fetch. There is no registered Withings-specific queue consumer.
+- The webhook accepts HEAD and empty verification pings. For a linked weight notification the app queues a sync in `withings-webhooks`. The worker rechecks the link and calls the authenticated checkpoint-based sync. Notification fields never supply measurements or advance the checkpoint. Check retries and the poison queue on failure.
 - Garmin physiometrics use `POST /api/garmin/physiometrics/sync` or the Monday 03:30 UTC default timer. Garmin activity sync has its own timer and endpoint.
 - Intervals.icu uses `POST /api/intervals/sync` or the Monday 02:00 UTC default timer.
 - Planning can invoke enabled sync paths. Provider failures can leave stored data unchanged. Resolve sources at read time using the effective date and [metric precedence](../../../TrainingAnalyticsPlatform/handlers/wellness_consolidation.py). The Function App registers no nightly consolidation timer or consolidation HTTP route.

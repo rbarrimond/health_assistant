@@ -1,25 +1,25 @@
 # Deploying Health Assistant
 
-The Function App, APIM catalog and Workout Intelligence Agent plugin have separate release paths. A change to one can leave the others on older contracts.
+The Function App, Entra registration and Workout Intelligence Agent plugin have separate release paths. A change to one can leave the others on older contracts.
 
 | Component | How it changes | Check after release |
 | --- | --- | --- |
 | Python Function App | [Deploy workflow](../../.github/workflows/deploy.yml) in this repository | Tests, Oryx build, indexed functions and storage health |
-| Entra resource, MCP tools and policies | Reviewed Terraform plan and apply in [azure-infra](https://github.com/rbarrimond/azure-infra) | Protected resource metadata, challenge, grants, tool names and inputs |
+| Entra resource and MCP settings | Reviewed Terraform plan and apply in [azure-infra](https://github.com/rbarrimond/azure-infra) | Protected resource metadata, challenge, grants, tool names and inputs |
 | Workout Intelligence Agent | Update the skill and its bundled references separately | Compare with [the control layer](../gpt/INSTRUCTIONS.md) and [tool guide](../gpt/GPT_ACTIONS_GUIDE.md) |
 
 ## Before deployment
 
-1. Follow [local setup](../../README.md#local-development) with Python 3.13 and isolated development storage. The package metadata still declares Python 3.8 as its minimum. CI only exercises 3.13.
+1. Follow [local setup](../../README.md#local-development) with Python 3.13 and isolated development storage. The package metadata still declares Python 3.10 as its minimum. CI only exercises 3.13.
 2. Run `python -m pytest tests -v --cov=TrainingAnalyticsPlatform`. Review skipped integration tests separately. Do not point the suite at production.
-3. Compare the [semantic](../../api_docs/openapi.yaml) and [operations](../../api_docs/openapi.operations.yaml) contracts with [function_app.py](../../function_app.py). Follow the [alignment checklist](../../tests/postman/API_ALIGNMENT.md). Review names, caller permissions, response shapes and versions before changing anything that APIM imports.
+3. Compare the [semantic](../../api_docs/openapi.yaml) and [operations](../../api_docs/openapi.operations.yaml) contracts with [function_app.py](../../function_app.py). Follow the [alignment checklist](../../tests/postman/API_ALIGNMENT.md). Review names, caller permissions, response shapes and versions before changing the native tool contract.
 4. For resource changes, review the [Terraform root](https://github.com/rbarrimond/azure-infra/blob/main/main.tf) and its target environment. Check storage, Key Vault references, queues, DNS, provider settings, the Entra client and user lists, and the app's deployment target. Avoid creating a parallel Function App or deleting the shared resource group.
 
 ## Infrastructure and storage
 
-The [Health module](https://github.com/rbarrimond/azure-infra/tree/main/modules/health-assistant) configures a Linux Function App with Always On, HTTPS, a managed identity, Key Vault references and a health check at `/api/health`. It uses the shared core B2 plan and Application Insights. The gateway has a separate Basic v2 SKU.
+The [Health module](https://github.com/rbarrimond/azure-infra/tree/main/modules/health-assistant) configures a Linux Function App with Always On, HTTPS, a managed identity, Key Vault references and a health check at `/api/health`. It uses the shared core B2 plan and Application Insights.
 
-Terraform declares seven tables with the following default names. The [storage layer](../../TrainingAnalyticsPlatform/storage/storage_infrastructure.py) also attempts to create missing managed tables at initialization.
+Terraform declares `HealthSecurity` for OAuth state and throttling, plus seven tables with the following default names. The [storage layer](../../TrainingAnalyticsPlatform/storage/storage_infrastructure.py) also attempts to create missing managed tables at initialization.
 
 | Owner | Tables |
 | --- | --- |
@@ -36,21 +36,21 @@ A push to `main` or manual dispatch starts the deploy job. A pull request alone 
 
 The workflow targets `func-healthassistant-prod-59o7` through `Azure/functions-action@v1` using `AZURE_FUNCTIONAPP_PUBLISH_PROFILE`. It submits the repository root with [`.funcignore`](../../.funcignore) filtering and enables a remote Oryx build. The checkout includes `api_docs/`. The filter excludes `docs/`, tests, scripts and local Python packages. This workflow does not update Terraform or publish a ChatGPT plugin.
 
-A documentation merge with `[skip ci]` leaves the deployed Function package unchanged. A later Terraform run can still import the new semantic OpenAPI from Git. Review the catalog diff independently.
+A documentation merge with `[skip ci]` leaves the deployed Function package unchanged. The deployed YAML supplies the native catalog. Deploy to update it.
 
 ## Verification and troubleshooting
 
 - **Function health.** Request `GET /api/health` without credentials. The handler lists storage tables and reports 200 on success or 503 on degraded storage. A healthy response does not verify OAuth, provider sync, queue processing or analytics.
 - **MCP.** Follow [gateway verification](MCP_GATEWAY_DESIGN.md#verification). Only the connector uses Entra bearer tokens. Direct protected Function requests use a Function key. Use `x-functions-key` in operator tooling to avoid putting keys in URLs.
-- **OneDrive.** The callback handler consumes the OAuth `code` parameter but inherits Function authorization. A normal redirect cannot set the required key header. Verify the deployment's routing and authorization before relying on a fresh consent flow. Never substitute a Function key for the OAuth code.
-- **Withings.** The callback and both webhook methods are anonymous at the Functions host. A no-field webhook request is a verification ping. The handler checks fields and application type. It does not verify a request signature.
-- **Timers and queues.** Check the six timer bindings and both queue consumers against the [schedule summary](../../README.md#scheduled-work). Check telemetry and queue outcomes independently of HTTP health. A planning response can succeed after a source failure.
-- **Missing files or failed deployment.** Check the workflow target, publish profile, ignore rules and Oryx logs. For access failures distinguish APIM's bearer challenge from Function-key validation. See [monitoring](MONITORING.md) for investigation.
+- **OneDrive.** The browser supplies the provider `code` and the latest server-issued `state`. Both callbacks are anonymous at the Function host. The protected authorization endpoint binds a single-use state to the configured athlete for ten minutes. Restart consent after expiry or a failed exchange.
+- **Withings.** The webhook accepts HEAD and empty verification pings. For a linked weight notification the app queues a sync in `withings-webhooks`. The worker rechecks the link and calls the authenticated checkpoint-based sync. Notification fields never supply measurements or advance the checkpoint. Check retries and the poison queue on failure.
+- **Timers and queues.** Check the six timer bindings and all three queue consumers against the [schedule summary](../../README.md#scheduled-work). Check telemetry and queue outcomes independently of HTTP health. A planning response can succeed after a source failure.
+- **Missing files or failed deployment.** Check the workflow target, publish profile, ignore rules and Oryx logs. For access failures distinguish the MCP bearer challenge from Function-key validation. See [monitoring](MONITORING.md) for investigation.
 
 ## Scaling and performance
 
-The Function App shares plan capacity with other applications. Inspect CPU, memory, queue age, provider throttling and planning latency before scaling. Measure APIM usage and cost separately. The current deployment does not implement a native Python MCP endpoint.
+The Function App shares plan capacity with other applications. Inspect CPU, memory, queue age, provider throttling and planning latency before scaling.
 
 ## Rollback
 
-Restore the last compatible Function revision through the deployment workflow. Review a separate Terraform rollback if the catalog, scopes or policy changed. Check storage schema compatibility before rolling back ingestion code. Verify health, authentication and discovery again before restoring normal usage. Restoring code does not revert persisted data.
+Restore the last compatible Function revision through the deployment workflow. Review Terraform separately for changes to the OAuth resource, settings or scope. Check storage schema compatibility before rolling back ingestion code. Verify health, authentication and discovery again before restoring normal usage. Restoring code does not revert persisted data.

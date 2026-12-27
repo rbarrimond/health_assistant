@@ -5,9 +5,9 @@ Import [postman_collection.json](postman_collection.json) and check the [coverag
 ## Setup
 
 - For REST, set `base_url` to the value of `base_url_local` or the intended `base_url_azure` without a trailing slash. Requests already include `/api`. For a protected host set `function_key` privately. The collection sends `x-functions-key` by default. The health check, Withings callback and webhook requests opt out.
-- For MCP, set `mcp_url` to the [gateway endpoint](../../docs/devops/MCP_GATEWAY_DESIGN.md) and `mcp_access_token` to a delegated Entra bearer token with `mcp.access`. Check `mcp_protocol_version`, initialize, retain `mcp_session_id` when issued, send the initialized notification and list tools. A tool call can access private records or trigger source sync.
+- For MCP, set `mcp_url` to the [native endpoint](../../docs/devops/MCP_GATEWAY_DESIGN.md) and `mcp_access_token` to a delegated Entra bearer token with `mcp.access`. Check `mcp_protocol_version`, initialize, retain `mcp_session_id` when issued, send the initialized notification and list tools. A tool call can access private records or trigger source sync.
 - Review `athlete_id`, `workout_id` and other fixture variables before sending. Keep keys, tokens, session IDs and private responses out of exported environments and commits.
-- Sample OAuth codes cannot authorize accounts. For the OneDrive callback, the host requires a separate Function credential. Read [backend limitations](../../docs/devops/BACKENDS.md) before testing consent.
+- Both callbacks require the latest single-use state. Dummy codes cannot complete consent.
 
 ## Agent context
 

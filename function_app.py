@@ -9,11 +9,12 @@ in TrainingAnalyticsPlatform.handlers. All endpoints are thin wrappers that:
 
 import logging
 import os
-import time
+import secrets
 from datetime import datetime, timezone
 from typing import Any, Dict, cast
 
 import azure.functions as func
+from TrainingAnalyticsPlatform.platform import health_auth, provider_security
 
 from TrainingAnalyticsPlatform.platform.http_constants import (
     API_DOCS_DIR,
@@ -112,20 +113,8 @@ if _should_run_startup_warmup():
     dependencies.warmup()
 
 # ============================================================================
-# OneDrive OAuth Helpers (local to this module)
+# OAuth state is shared across workers and consumed once.
 # ============================================================================
-
-def _build_onedrive_state(athlete_id: str) -> str:
-    """Build a lightweight OAuth state payload."""
-    return f"{athlete_id}|{int(time.time())}"
-
-
-def _get_athlete_id_from_state(state: str | None) -> str | None:
-    """Extract athlete_id from the OAuth state value."""
-    if not state:
-        return None
-    return state.split("|", 1)[0] or None
-
 
 def _extract_request_id(req: func.HttpRequest) -> str | None:
     """Extract request identifier from inbound headers when present."""
@@ -228,7 +217,7 @@ def process_async_ingestion(msg: func.QueueMessage) -> None:
 
 
 @app.route(
-    route="async/operations/status",
+    route="api/async/operations/status",
     methods=["GET"],
     auth_level=func.AuthLevel.FUNCTION,
 )
@@ -281,7 +270,7 @@ def get_async_operation_status(req: func.HttpRequest) -> func.HttpResponse:
 # FIT File Upload Endpoints
 # ============================================================================
 
-@app.route(route="process_fit", methods=["POST"], auth_level=func.AuthLevel.FUNCTION)
+@app.route(route="api/process_fit", methods=["POST"], auth_level=func.AuthLevel.FUNCTION)
 @endpoint
 def process_fit_files(req: func.HttpRequest) -> func.HttpResponse:
     """Process FIT file upload from base64 content.
@@ -313,12 +302,15 @@ def process_fit_files(req: func.HttpRequest) -> func.HttpResponse:
 # OneDrive Sync Endpoints
 # ============================================================================
 
-@app.route(route="onedrive/authorize", methods=["GET"], auth_level=func.AuthLevel.FUNCTION)
+@app.route(route="api/onedrive/authorize", methods=["GET"], auth_level=func.AuthLevel.FUNCTION)
 @endpoint
 def onedrive_authorize(req: func.HttpRequest) -> func.HttpResponse:
     """Generate OneDrive OAuth authorization URL."""
-    athlete_id = req.params.get("athlete_id", "rob")
-    state = req.params.get("state") or _build_onedrive_state(athlete_id)
+    athlete_id = req.params.get("athlete_id", provider_security.athlete())
+    if athlete_id != provider_security.athlete():
+        return func.HttpResponse(status_code=403)
+    state = secrets.token_urlsafe(32)
+    provider_security.remember("onedrive", state)
     service = dependencies.onedrive_service
 
     return _json_response(req, 
@@ -331,7 +323,7 @@ def onedrive_authorize(req: func.HttpRequest) -> func.HttpResponse:
     )
 
 
-@app.route(route="onedrive/callback", methods=["GET"])
+@app.route(route="api/onedrive/callback", methods=["GET"], auth_level=func.AuthLevel.ANONYMOUS)
 @endpoint
 def onedrive_callback(req: func.HttpRequest) -> func.HttpResponse:
     """Handle OneDrive OAuth callback and persist tokens."""
@@ -346,11 +338,9 @@ def onedrive_callback(req: func.HttpRequest) -> func.HttpResponse:
             mimetype=TEXT_PLAIN_CONTENT_TYPE,
         )
 
-    athlete_id = (
-        req.params.get("athlete_id")
-        or _get_athlete_id_from_state(state)
-        or "rob"
-    )
+    if req.params.get("athlete_id") or not provider_security.consume("onedrive", state):
+        return func.HttpResponse("Invalid or expired authorization state", status_code=400)
+    athlete_id = provider_security.athlete()
 
     service = dependencies.onedrive_service
     service.complete_authorization(athlete_id=athlete_id, code=code)
@@ -369,7 +359,7 @@ def onedrive_callback(req: func.HttpRequest) -> func.HttpResponse:
     )
 
 
-@app.route(route="onedrive/sync", methods=["POST"], auth_level=func.AuthLevel.FUNCTION)
+@app.route(route="api/onedrive/sync", methods=["POST"], auth_level=func.AuthLevel.FUNCTION)
 @endpoint
 def onedrive_sync_http(req: func.HttpRequest) -> func.HttpResponse:
     """HTTP-triggered OneDrive sync."""
@@ -392,7 +382,7 @@ def onedrive_sync_http(req: func.HttpRequest) -> func.HttpResponse:
     return _json_response(req, response, status)
 
 
-@app.route(route="onedrive/sync/reset", methods=["POST"], auth_level=func.AuthLevel.FUNCTION)
+@app.route(route="api/onedrive/sync/reset", methods=["POST"], auth_level=func.AuthLevel.FUNCTION)
 @endpoint
 def onedrive_sync_reset_http(req: func.HttpRequest) -> func.HttpResponse:
     """HTTP-triggered OneDrive delta reset."""
@@ -475,7 +465,7 @@ def onedrive_sync_timer(timer: func.TimerRequest) -> None:
 # Planning & Semantic Analysis Endpoints
 # ============================================================================
 
-@app.route(route="planning/context", methods=["GET"])
+@app.route(route="api/planning/context", methods=["GET"])
 @endpoint
 def planning_context(req: func.HttpRequest) -> func.HttpResponse:
     """Get planning context for training decisions."""
@@ -510,7 +500,7 @@ def planning_context(req: func.HttpRequest) -> func.HttpResponse:
     return _json_response(req, context, status)
 
 
-@app.route(route="workouts", methods=["GET"])
+@app.route(route="api/workouts", methods=["GET"])
 @endpoint
 def list_workouts(req: func.HttpRequest) -> func.HttpResponse:
     """Query workouts with filters."""
@@ -537,7 +527,7 @@ def list_workouts(req: func.HttpRequest) -> func.HttpResponse:
     }, status)
 
 
-@app.route(route="workouts/{workout_id}", methods=["GET"])
+@app.route(route="api/workouts/{workout_id}", methods=["GET"])
 @endpoint
 def get_workout_detail(req: func.HttpRequest) -> func.HttpResponse:
     """Get detailed workout data with optional lap summaries."""
@@ -562,7 +552,7 @@ def get_workout_detail(req: func.HttpRequest) -> func.HttpResponse:
     return _json_response(req, workout, status)
 
 
-@app.route(route="workouts/{workout_id}/laps/{lap_index}", methods=["GET"])
+@app.route(route="api/workouts/{workout_id}/laps/{lap_index}", methods=["GET"])
 @endpoint
 def get_workout_lap_detail(req: func.HttpRequest) -> func.HttpResponse:
     """Get lap summary and records for a specific workout lap."""
@@ -592,7 +582,7 @@ def get_workout_lap_detail(req: func.HttpRequest) -> func.HttpResponse:
 
 
 @app.route(
-    route="workouts/{workout_id}/recalculated",
+    route="api/workouts/{workout_id}/recalculated",
     methods=["GET"],
     auth_level=func.AuthLevel.FUNCTION
 )
@@ -616,7 +606,7 @@ def get_workout_recalculated(req: func.HttpRequest) -> func.HttpResponse:
     return _json_response(req, response, 501)
 
 
-@app.route(route="analysis/zones", methods=["GET"])
+@app.route(route="api/analysis/zones", methods=["GET"])
 @endpoint
 def zone_distribution(req: func.HttpRequest) -> func.HttpResponse:
     """Get time-in-zone distribution for planning."""
@@ -630,7 +620,7 @@ def zone_distribution(req: func.HttpRequest) -> func.HttpResponse:
     return _json_response(req, zones, status)
 
 
-@app.route(route="analysis/efficiency", methods=["GET"])
+@app.route(route="api/analysis/efficiency", methods=["GET"])
 @endpoint
 def efficiency_trends(req: func.HttpRequest) -> func.HttpResponse:
     """Get aerobic efficiency and decoupling trends."""
@@ -644,7 +634,7 @@ def efficiency_trends(req: func.HttpRequest) -> func.HttpResponse:
     return _json_response(req, trends, status)
 
 
-@app.route(route="rollups/weekly", methods=["GET"])
+@app.route(route="api/rollups/weekly", methods=["GET"])
 @endpoint
 def weekly_rollups(req: func.HttpRequest) -> func.HttpResponse:
     """Get weekly rollup data."""
@@ -662,7 +652,7 @@ def weekly_rollups(req: func.HttpRequest) -> func.HttpResponse:
 # Health Check & Plugin Manifest Endpoints
 # ============================================================================
 
-@app.route(route="health", methods=["GET"], auth_level=func.AuthLevel.ANONYMOUS)
+@app.route(route="api/health", methods=["GET"], auth_level=func.AuthLevel.ANONYMOUS)
 @endpoint(
     response_kind="json",
     error_status=503,
@@ -679,7 +669,7 @@ def health_check(req: func.HttpRequest) -> func.HttpResponse:  # pylint: disable
     return _json_response(req, result, status)
 
 
-@app.route(route=".well-known/ai-plugin.json", methods=["GET"])
+@app.route(route="api/.well-known/ai-plugin.json", methods=["GET"])
 @endpoint(
     response_kind="json",
     error_body=lambda exc: {"error": "Failed to load plugin manifest"},
@@ -702,7 +692,7 @@ def serve_ai_plugin_manifest(req: func.HttpRequest) -> func.HttpResponse:
     return _json_response(req, result, status)
 
 
-@app.route(route="openapi.yaml", methods=["GET"])
+@app.route(route="api/openapi.yaml", methods=["GET"])
 @endpoint(
     response_kind="text",
     error_body=lambda exc: INTERNAL_SERVER_ERROR,
@@ -717,7 +707,7 @@ def serve_openapi_spec(req: func.HttpRequest) -> func.HttpResponse:
     return _http_response(req, spec_body, status_code=status, mimetype="application/x-yaml")
 
 
-@app.route(route="logo.svg", methods=["GET"])
+@app.route(route="api/logo.svg", methods=["GET"])
 @endpoint(
     response_kind="text",
     error_body=lambda exc: "Error loading logo",
@@ -734,7 +724,7 @@ def serve_logo(req: func.HttpRequest) -> func.HttpResponse:  # pylint: disable=u
 # Physiometrics Endpoints
 # ============================================================================
 
-@app.route(route="physiometrics/current", methods=["GET"])
+@app.route(route="api/physiometrics/current", methods=["GET"])
 @endpoint
 def get_current_physiometrics(req: func.HttpRequest) -> func.HttpResponse:
     """Get current physiometric values for an athlete."""
@@ -746,7 +736,7 @@ def get_current_physiometrics(req: func.HttpRequest) -> func.HttpResponse:
     return _json_response(req, result, status)
 
 
-@app.route(route="physiometrics/history", methods=["GET"])
+@app.route(route="api/physiometrics/history", methods=["GET"])
 @endpoint
 def get_physiometrics_history(req: func.HttpRequest) -> func.HttpResponse:
     """Get time-series physiometrics data."""
@@ -762,7 +752,7 @@ def get_physiometrics_history(req: func.HttpRequest) -> func.HttpResponse:
     return _json_response(req, result, status)
 
 
-@app.route(route="physiometrics/update", methods=["POST"], auth_level=func.AuthLevel.FUNCTION)
+@app.route(route="api/physiometrics/update", methods=["POST"], auth_level=func.AuthLevel.FUNCTION)
 @endpoint
 def update_physiometrics(req: func.HttpRequest) -> func.HttpResponse:
     """Update physiometric values (single metric or bulk)."""
@@ -806,7 +796,7 @@ def update_physiometrics(req: func.HttpRequest) -> func.HttpResponse:
 # Training State Endpoints (On-Demand Projections)
 # ============================================================================
 
-@app.route(route="training-state/current", methods=["GET"])
+@app.route(route="api/training-state/current", methods=["GET"])
 @endpoint
 def get_current_training_state(req: func.HttpRequest) -> func.HttpResponse:
     """Get current training state (computed on-demand from Workouts + Physiometrics).
@@ -827,7 +817,7 @@ def get_current_training_state(req: func.HttpRequest) -> func.HttpResponse:
     return _json_response(req, result, status)
 
 
-@app.route(route="training-state/history", methods=["GET"])
+@app.route(route="api/training-state/history", methods=["GET"])
 @endpoint
 def get_training_state_history(req: func.HttpRequest) -> func.HttpResponse:
     """Get training state history (computed on-demand for date range).
@@ -866,7 +856,7 @@ def get_training_state_history(req: func.HttpRequest) -> func.HttpResponse:
 # Agent Memory Endpoints
 # ============================================================================
 
-@app.route(route="agent/context", methods=["GET"], auth_level=func.AuthLevel.FUNCTION)
+@app.route(route="api/agent/context", methods=["GET"], auth_level=func.AuthLevel.FUNCTION)
 @endpoint
 def get_agent_context(req: func.HttpRequest) -> func.HttpResponse:
     """Get complete agent context (preferences + non-archived observations).
@@ -882,7 +872,7 @@ def get_agent_context(req: func.HttpRequest) -> func.HttpResponse:
     return _json_response(req, result, status)
 
 
-@app.route(route="agent/preferences", methods=["GET"], auth_level=func.AuthLevel.FUNCTION)
+@app.route(route="api/agent/preferences", methods=["GET"], auth_level=func.AuthLevel.FUNCTION)
 @endpoint
 def get_agent_preferences(req: func.HttpRequest) -> func.HttpResponse:
     """Get user preferences for the agent."""
@@ -896,7 +886,7 @@ def get_agent_preferences(req: func.HttpRequest) -> func.HttpResponse:
     return _json_response(req, result, status)
 
 
-@app.route(route="agent/preferences", methods=["POST"], auth_level=func.AuthLevel.FUNCTION)
+@app.route(route="api/agent/preferences", methods=["POST"], auth_level=func.AuthLevel.FUNCTION)
 @endpoint
 def update_agent_preferences(req: func.HttpRequest) -> func.HttpResponse:
     """Update user preferences for the agent."""
@@ -925,7 +915,7 @@ def update_agent_preferences(req: func.HttpRequest) -> func.HttpResponse:
     return _json_response(req, result, status)
 
 
-@app.route(route="agent/preferences/{preference_id}", methods=["PATCH"],
+@app.route(route="api/agent/preferences/{preference_id}", methods=["PATCH"],
            auth_level=func.AuthLevel.FUNCTION)
 @endpoint
 def update_agent_preference(req: func.HttpRequest) -> func.HttpResponse:
@@ -951,7 +941,7 @@ def update_agent_preference(req: func.HttpRequest) -> func.HttpResponse:
     return _json_response(req, result, status_code)
 
 
-@app.route(route="agent/observations", methods=["GET"], auth_level=func.AuthLevel.FUNCTION)
+@app.route(route="api/agent/observations", methods=["GET"], auth_level=func.AuthLevel.FUNCTION)
 @endpoint
 def list_agent_observations(req: func.HttpRequest) -> func.HttpResponse:
     """List observations for an athlete."""
@@ -965,7 +955,7 @@ def list_agent_observations(req: func.HttpRequest) -> func.HttpResponse:
     return _json_response(req, result, status)
 
 
-@app.route(route="agent/observations", methods=["POST"], auth_level=func.AuthLevel.FUNCTION)
+@app.route(route="api/agent/observations", methods=["POST"], auth_level=func.AuthLevel.FUNCTION)
 @endpoint
 def add_agent_observation(req: func.HttpRequest) -> func.HttpResponse:
     """Add a new observation for the agent."""
@@ -996,7 +986,7 @@ def add_agent_observation(req: func.HttpRequest) -> func.HttpResponse:
     return _json_response(req, result, status)
 
 
-@app.route(route="agent/observations/{observation_id}", methods=["PATCH"],
+@app.route(route="api/agent/observations/{observation_id}", methods=["PATCH"],
            auth_level=func.AuthLevel.FUNCTION)
 @endpoint
 def update_agent_observation(req: func.HttpRequest) -> func.HttpResponse:
@@ -1027,19 +1017,23 @@ def update_agent_observation(req: func.HttpRequest) -> func.HttpResponse:
 # Withings OAuth & Webhook Endpoints
 # ============================================================================
 
-@app.route(route="withings/authorize", methods=["GET"], auth_level=func.AuthLevel.FUNCTION)
+@app.route(route="api/withings/authorize", methods=["GET"], auth_level=func.AuthLevel.FUNCTION)
 @endpoint
 def withings_authorize(req: func.HttpRequest) -> func.HttpResponse:
     """Get Withings OAuth authorization URL."""
-    athlete_id = req.params.get("athlete_id", "rob")
+    athlete_id = req.params.get("athlete_id", provider_security.athlete())
 
     handler = WithingsHandler(dependencies.withings_client, dependencies.storage)
+    if athlete_id != provider_security.athlete():
+        return func.HttpResponse(status_code=403)
     result, status = handler.get_authorization_url(athlete_id)
+    if status == 200:
+        provider_security.remember("withings", result.pop("state"))
 
     return _json_response(req, result, status)
 
 
-@app.route(route="withings/callback", methods=["GET"], auth_level=func.AuthLevel.ANONYMOUS)
+@app.route(route="api/withings/callback", methods=["GET"], auth_level=func.AuthLevel.ANONYMOUS)
 @endpoint(
     response_kind="html",
     error_body=lambda exc: (
@@ -1052,6 +1046,8 @@ def withings_callback(req: func.HttpRequest) -> func.HttpResponse:
     """Handle Withings OAuth callback."""
     code = req.params.get("code", "")
     state = req.params.get("state", "")
+    if not code or not provider_security.consume("withings", state):
+        return func.HttpResponse("Invalid or expired authorization state", status_code=400)
     webhook_callback_url = os.getenv("WITHINGS_WEBHOOK_URL",
                                      f"{req.url.split('/api/')[0]}/api/withings/webhook")
 
@@ -1063,8 +1059,8 @@ def withings_callback(req: func.HttpRequest) -> func.HttpResponse:
 
 
 @app.route(
-    route="withings/webhook",
-    methods=["POST", "GET"],
+    route="api/withings/webhook",
+    methods=["POST", "GET", "HEAD"],
     auth_level=func.AuthLevel.ANONYMOUS,
 )
 @endpoint(
@@ -1073,6 +1069,8 @@ def withings_callback(req: func.HttpRequest) -> func.HttpResponse:
 )
 def withings_webhook(req: func.HttpRequest) -> func.HttpResponse:
     """Receive Withings webhook notifications."""
+    if req.method == "HEAD":
+        return func.HttpResponse(status_code=200)
     form_values = getattr(req, "form", {}) or {}
     params_values = getattr(req, "params", {}) or {}
 
@@ -1088,7 +1086,19 @@ def withings_webhook(req: func.HttpRequest) -> func.HttpResponse:
     return _http_response(req, result, status_code=status)
 
 
-@app.route(route="withings/sync", methods=["POST"], auth_level=func.AuthLevel.FUNCTION)
+@app.queue_trigger(arg_name="msg", queue_name="%WITHINGS_QUEUE%", connection="AzureWebJobsStorage")
+def sync_withings_notification(msg: func.QueueMessage) -> None:
+    """Check the link again after queue delay and let the host retry failed fetches."""
+    user = msg.get_body().decode("ascii")
+    if not provider_security.linked(dependencies.storage, user):
+        return
+    handler = WithingsHandler(dependencies.withings_client, dependencies.storage)
+    _, status = handler.sync_metrics(provider_security.athlete(), 30)
+    if status != 200:
+        raise RuntimeError("Withings measurement sync failed")
+
+
+@app.route(route="api/withings/sync", methods=["POST"], auth_level=func.AuthLevel.FUNCTION)
 @endpoint
 def withings_sync(req: func.HttpRequest) -> func.HttpResponse:
     """Trigger manual Withings body composition sync using checkpoint-based incremental fetch."""
@@ -1114,7 +1124,7 @@ def withings_sync(req: func.HttpRequest) -> func.HttpResponse:
 # Garmin Connect Sync Endpoints
 # ============================================================================
 
-@app.route(route="garmin/sync", methods=["POST"], auth_level=func.AuthLevel.FUNCTION)
+@app.route(route="api/garmin/sync", methods=["POST"], auth_level=func.AuthLevel.FUNCTION)
 @endpoint
 def garmin_sync_http(req: func.HttpRequest) -> func.HttpResponse:
     """HTTP-triggered Garmin Connect sync."""
@@ -1163,7 +1173,7 @@ def garmin_sync_timer(timer: func.TimerRequest) -> None:
 
 
 @app.route(
-    route="garmin/physiometrics/sync",
+    route="api/garmin/physiometrics/sync",
     methods=["POST"],
     auth_level=func.AuthLevel.FUNCTION,
 )
@@ -1217,7 +1227,7 @@ def garmin_physiometrics_sync_timer(timer: func.TimerRequest) -> None:
 # Intervals.icu Sync Endpoints
 # ============================================================================
 
-@app.route(route="intervals/sync", methods=["POST"], auth_level=func.AuthLevel.FUNCTION)
+@app.route(route="api/intervals/sync", methods=["POST"], auth_level=func.AuthLevel.FUNCTION)
 @endpoint
 def intervals_sync_http(req: func.HttpRequest) -> func.HttpResponse:
     """HTTP-triggered Intervals.icu physiometrics sync.
@@ -1309,7 +1319,7 @@ def intervals_sync_timer(timer: func.TimerRequest) -> None:
 # Configuration Endpoints
 # ============================================================================
 
-@app.route(route="config/update", methods=["POST"], auth_level=func.AuthLevel.FUNCTION)
+@app.route(route="api/config/update", methods=["POST"], auth_level=func.AuthLevel.FUNCTION)
 @endpoint
 def update_config(req: func.HttpRequest) -> func.HttpResponse:
     """Update physiometrics configuration via HTTP POST."""
@@ -1324,7 +1334,7 @@ def update_config(req: func.HttpRequest) -> func.HttpResponse:
     return _json_response(req, result, status)
 
 
-@app.route(route="config/history", methods=["GET"])
+@app.route(route="api/config/history", methods=["GET"])
 @endpoint
 def config_history(req: func.HttpRequest) -> func.HttpResponse:
     """Get physiometrics configuration change history."""
@@ -1416,7 +1426,7 @@ def weekly_rollup_timer(timer: func.TimerRequest) -> None:
         logger.error("Weekly rollup timer failed: %s", exc, exc_info=True)
 
 
-@app.route(route="operations/rollups/weekly/compute", methods=["POST"], auth_level=func.AuthLevel.FUNCTION)
+@app.route(route="api/operations/rollups/weekly/compute", methods=["POST"], auth_level=func.AuthLevel.FUNCTION)
 @endpoint
 def force_weekly_rollups(req: func.HttpRequest) -> func.HttpResponse:
     """Operational endpoint to force previous-week rollup computation and persistence."""
@@ -1442,3 +1452,20 @@ def force_weekly_rollups(req: func.HttpRequest) -> func.HttpResponse:
 
     status = 207 if result.get("status") in {"partial", "failed"} else 200
     return _json_response(req, result, status)
+
+
+@app.route(route=".well-known/oauth-protected-resource", methods=["GET"], auth_level=func.AuthLevel.ANONYMOUS)
+def health_metadata(req: func.HttpRequest) -> func.HttpResponse:
+    return health_auth.metadata()
+
+
+@app.route(route=".well-known/oauth-protected-resource/api/mcp",
+           methods=["GET"], auth_level=func.AuthLevel.ANONYMOUS)
+def health_resource_metadata(req: func.HttpRequest) -> func.HttpResponse:
+    return health_auth.metadata()
+
+
+# The worker enforces the delegated bearer token before the SDK processes any message.
+@app.route(route="api/mcp", methods=["POST", "GET", "DELETE"], auth_level=func.AuthLevel.ANONYMOUS)
+async def health_mcp(req: func.HttpRequest) -> func.HttpResponse:
+    return await health_auth.serve(req)

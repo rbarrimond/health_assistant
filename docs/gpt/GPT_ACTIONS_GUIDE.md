@@ -112,4 +112,4 @@ A successful planning response can still contain older stored data when a source
 
 ## MCP Authentication
 
-Workout Intelligence Agent uses the connected **Health Assistant (Entra)** plugin. APIM verifies the delegated `mcp.access` scope and applies client and user restrictions when their allowlists are configured. APIM supplies the Azure Functions credential on the backend. The Control Layer Instructions govern when to ask before a write.
+The connected Health Assistant (Entra) plugin uses native MCP. The server validates Entra delegated access, client and user, then binds each call to the configured athlete. Confirm every persistent memory change before calling.

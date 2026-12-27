@@ -1382,10 +1382,11 @@ class WithingsWellnessService:
             return ATHLETE_ID_REQUIRED_ERROR, 400
 
         try:
-            auth_url, _ = self.client.get_authorization_url(athlete_id)
+            auth_url, state = self.client.get_authorization_url(athlete_id)
 
             return {
                 "authorization_url": auth_url,
+                "state": state,
                 "instructions": "Open this URL in your browser to authorize Withings access",
                 "athlete_id": athlete_id,
             }, 200
@@ -1695,14 +1696,9 @@ class WithingsWellnessService:
                 self._logger.info("Ignoring non-weight notification (appli=%s)", appli)
                 return "OK", 200
 
-            self._logger.info(
-                "Received Withings webhook: userid=%s, startdate=%s, enddate=%s",
-                userid,
-                startdate,
-                enddate,
-            )
-
-            return "OK", 200
+            from TrainingAnalyticsPlatform.platform import provider_security
+            self._logger.info("Checking Withings measurement notification")
+            return provider_security.notify(self.storage, userid, startdate, enddate)
 
         except Exception as exc:  # pylint: disable=broad-exception-caught
             self._logger.error(

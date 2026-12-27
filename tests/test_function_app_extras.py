@@ -323,13 +323,14 @@ class TestPhysiometricsEndpointHandlers:
 
 
 class TestWithingsEndpointHandlers:
-    def test_withings_authorize_requires_athlete(self):
+    @patch("function_app.provider_security.remember", return_value=True)
+    def test_withings_authorize_requires_athlete(self, state_store):
         req = MagicMock(spec=func.HttpRequest)
         req.params = {}
 
         mock_handler = MagicMock()
         mock_handler.get_authorization_url.return_value = (
-            {"authorization_url": "https://auth"},
+            {"authorization_url": "https://auth", "state": "token:rob"},
             200,
         )
 
@@ -341,13 +342,14 @@ class TestWithingsEndpointHandlers:
         assert response.status_code == 200
         mock_handler.get_authorization_url.assert_called_once_with("rob")
 
-    def test_withings_authorize_success(self):
+    @patch("function_app.provider_security.remember", return_value=True)
+    def test_withings_authorize_success(self, state_store):
         req = MagicMock(spec=func.HttpRequest)
         req.params = {"athlete_id": "rob"}
 
         mock_handler = MagicMock()
         mock_handler.get_authorization_url.return_value = (
-            {"authorization_url": "https://auth"},
+            {"authorization_url": "https://auth", "state": "token:rob"},
             200,
         )
 
@@ -727,7 +729,8 @@ class TestAsyncIngestionQueueProcessing:
             with pytest.raises(RuntimeError, match="async-processing-failed"):
                 function_app.process_async_ingestion(msg)
 
-    def test_withings_callback_success(self):
+    @patch("function_app.provider_security.consume", return_value=True)
+    def test_withings_callback_success(self, state_store):
         req = MagicMock(spec=func.HttpRequest)
         req.url = "https://health.example.com/api/withings/callback"
         req.params = {"code": "abc", "state": "token:rob"}
@@ -834,7 +837,7 @@ class TestAsyncIngestionQueueProcessing:
                 break
 
         assert route_binding is not None
-        assert route_binding["route"] == "withings/webhook"
+        assert route_binding["route"] == "api/withings/webhook"
         assert route_binding["authLevel"].value == "anonymous"
 
 
@@ -1129,7 +1132,8 @@ class TestOneDriveHelpersAndEndpoints:
         assert response.status_code == 202
         mock_handler.handle.assert_called_once()
 
-    def test_onedrive_authorize_returns_url(self):
+    @patch("function_app.provider_security.remember", return_value=True)
+    def test_onedrive_authorize_returns_url(self, state_store):
         req = MagicMock(spec=func.HttpRequest)
         req.params = {"athlete_id": "rob"}
 
@@ -1152,7 +1156,8 @@ class TestOneDriveHelpersAndEndpoints:
 
         assert response.status_code == 400
 
-    def test_onedrive_callback_success(self):
+    @patch("function_app.provider_security.consume", return_value=True)
+    def test_onedrive_callback_success(self, state_store):
         req = MagicMock(spec=func.HttpRequest)
         req.params = {"code": "auth-code", "state": "rob|token"}
 
