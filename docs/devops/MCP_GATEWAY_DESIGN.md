@@ -4,7 +4,7 @@ Version: 2.0.0
 
 ## Connection
 
-Configure Health Assistant (Entra) for Streamable HTTP at `https://func-healthassistant-prod-59o7.azurewebsites.net/api/mcp`. The [Terraform module](https://github.com/rbarrimond/azure-infra/tree/main/modules/health-assistant-mcp) owns the Entra application and scope. Use the `health_assistant_mcp_server_url` and `health_assistant_mcp_scope` outputs for the target environment. Register the connector’s exact redirect URI on the approved OAuth client. Use delegated authorization code flow with PKCE and request offline access for renewal. Never supply a Function key.
+Configure Health Assistant (Native Entra) for Streamable HTTP at `https://func-healthassistant-prod-59o7.azurewebsites.net/api/mcp`. The [Terraform module](https://github.com/rbarrimond/azure-infra/tree/main/modules/health-assistant-mcp) owns the Entra application and scope. Use the `health_assistant_mcp_server_url` and `health_assistant_mcp_scope` outputs for the target environment. Register the connector’s exact redirect URI on the approved OAuth client. Use delegated authorization code flow with PKCE and request offline access for renewal. Never supply a Function key.
 
 The [Function App](../../function_app.py) uses an empty host prefix and explicitly preserves `/api` on existing routes. Both `/.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/api/mcp` publish [MCP discovery metadata](https://modelcontextprotocol.io/specification/latest/basic/authorization). Anonymous host bindings allow the [authorization adapter](../../TrainingAnalyticsPlatform/platform/health_auth.py) to issue a bearer challenge before SDK dispatch.
 

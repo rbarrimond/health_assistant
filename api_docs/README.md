@@ -1,6 +1,6 @@
 # Health Assistant API contracts
 
-The Workout Intelligence Agent uses the **Health Assistant (Entra)** MCP catalog. Connect using the [gateway guide](../docs/devops/MCP_GATEWAY_DESIGN.md). The YAML files document the HTTP backend and supply the native tool catalog.
+The Workout Intelligence Agent uses the **Health Assistant (Native Entra)** MCP catalog. Connect using the [gateway guide](../docs/devops/MCP_GATEWAY_DESIGN.md). The YAML files document the HTTP backend and supply the native tool catalog.
 
 | Source | HTTP operations | Consumer |
 | --- | ---: | --- |

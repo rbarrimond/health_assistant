@@ -1,6 +1,6 @@
 # Agent Memory System
 
-Version: 2.3.1
+Version: 2.3.2
 
 > **Document role:** Memory architecture and behavioral storage guidance.
 > Tool contracts (names, parameters, payload schemas, auth) are normative in the **Health Assistant MCP Server catalog**.
@@ -9,7 +9,7 @@ Version: 2.3.1
 
 ## Plugin references
 
-Use `WIA_REFERENCE_GUIDE.md` in the plugin’s bundled `references/` for document ownership. The control instructions govern behavior and the connected Health Assistant (Entra) catalog defines callable tools. Repository edits reach the bundle only when published.
+Use `WIA_REFERENCE_GUIDE.md` in the plugin’s bundled `references/` for document ownership. The control instructions govern behavior and the connected Health Assistant (Native Entra) catalog defines callable tools. Repository edits reach the bundle only when published.
 
 ## Overview
 

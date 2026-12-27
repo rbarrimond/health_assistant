@@ -10,6 +10,8 @@ Change history for the Health Assistant / Workout Intelligence Agent system. Ent
 
 ## Unreleased
 
+- Point the Workout Intelligence Agent at Health Assistant (Native Entra). Document the worker’s schema path and verify catalog discovery independently of HTTP status.
+
 ### Native MCP [application v6.0.0, semantic API v9.1.0, operations API v5.0.0]
 
 - **BREAKING** Connect Health Assistant (Entra) to the Function App’s `/api/mcp` endpoint. The worker validates the existing delegated scope and restricts all 18 tools to the configured athlete. Existing REST paths retain `/api`.

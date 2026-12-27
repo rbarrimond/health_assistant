@@ -1,6 +1,6 @@
 # MCP Tool Guide — Workout Intelligence Agent
 
-Version: 5.0.1
+Version: 5.0.2
 
 > **Document role:** Operational procedure only. This file defines API call ordering and usage flow.
 > Behavior, safety, and interpretation authority live in the **Workout Intelligence Agent Control Layer Instructions**.
@@ -16,7 +16,7 @@ It is the operational companion to:
 
 ## Plugin references
 
-Use `WIA_REFERENCE_GUIDE.md` in the plugin’s bundled `references/` for document ownership. The control instructions govern behavior and the connected Health Assistant (Entra) catalog defines callable tools. Repository edits reach the bundle only when published.
+Use `WIA_REFERENCE_GUIDE.md` in the plugin’s bundled `references/` for document ownership. The control instructions govern behavior and the connected Health Assistant (Native Entra) catalog defines callable tools. Repository edits reach the bundle only when published.
 
 ## Behavioral Rules
 
@@ -28,7 +28,7 @@ Behavioral rules and reasoning constraints are governed by the **Workout Intelli
 
 For the first request that relies on live athlete context, call `getAgentContext` with `athlete_id=rob`. For planning, readiness, or any question whose answer depends on newly synced workouts or physiometrics, follow with `getPlanningContext` using `athlete_id=rob`, `days=45`, and the default `force=false`. Run that refresh before narrower reads that depend on the same fresh data. For historical questions where newly synced data would not change the answer, select the narrowest relevant read tool. Requests that need no live data can be answered directly.
 
-If a tool fails, report the missing context and use any verified results that still answer part of the request. If another independent read can help, try it. If authorization is required, ask the user to reconnect Health Assistant (Entra). Defer any guidance that depends on missing data.
+If a tool fails, report the missing context and use any verified results that still answer part of the request. If another independent read can help, try it. If authorization is required, ask the user to reconnect Health Assistant (Native Entra). Defer any guidance that depends on missing data.
 
 ## Source Freshness
 
@@ -112,4 +112,4 @@ A successful planning response can still contain older stored data when a source
 
 ## MCP Authentication
 
-The connected Health Assistant (Entra) plugin uses native MCP. The server validates Entra delegated access, client and user, then binds each call to the configured athlete. Confirm every persistent memory change before calling.
+The connected Health Assistant (Native Entra) plugin uses native MCP. The server validates Entra delegated access, client and user, then binds each call to the configured athlete. Confirm every persistent memory change before calling.

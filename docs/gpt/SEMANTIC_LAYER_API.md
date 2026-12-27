@@ -1,8 +1,8 @@
 # Health Assistant MCP Semantic Layer
 
-Version: 9.0.1
+Version: 9.1.0
 
-The Health Assistant MCP Server is the **read + agent-memory write tool surface** for the Workout Intelligence Agent. It exposes meaningful, human-centric training tools rather than raw table access. Azure API Management generates these tools from the source REST API.
+The Health Assistant MCP Server is the **read + agent-memory write tool surface** for the Workout Intelligence Agent. It exposes meaningful, human-centric training tools rather than raw table access. The Function App maps the semantic schema to an explicit set of native MCP tools.
 
 > **Document role:** Semantic interpretation and cognitive direction.
 >
@@ -15,7 +15,7 @@ The Health Assistant MCP Server is the **read + agent-memory write tool surface*
 
 ## Plugin references
 
-Use `WIA_REFERENCE_GUIDE.md` in the plugin’s bundled `references/` for document ownership. The control instructions govern behavior and the connected Health Assistant (Entra) catalog defines callable tools. Repository edits reach the bundle only when published.
+Use `WIA_REFERENCE_GUIDE.md` in the plugin’s bundled `references/` for document ownership. The control instructions govern behavior and the connected Health Assistant (Native Entra) catalog defines callable tools. Repository edits reach the bundle only when published.
 
 **Phase 1 Note:** This system is currently deployed for single-athlete use. Most tools default `athlete_id` to `"rob"` when not provided. Multi-athlete architecture exists, but strict enforcement is deferred to Phase 2.
 

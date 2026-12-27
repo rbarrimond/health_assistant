@@ -14,7 +14,7 @@ Documentation is organized by audience:
 
 ## Health Assistant MCP Plugin Integration
 
-The Workout Intelligence Agent uses **Health Assistant (Entra)** and [native MCP](devops/MCP_GATEWAY_DESIGN.md) on the Function App.
+The Workout Intelligence Agent uses **Health Assistant (Native Entra)** and [native MCP](devops/MCP_GATEWAY_DESIGN.md) on the Function App.
 
 ## Agent instructions and bundled references
 
@@ -80,7 +80,7 @@ Athlete-specific and training-specific knowledge:
 
 1. Check the [deployment guide](devops/DEPLOYMENT.md) and verify the MCP resource metadata, Entra scope and client access.
 2. Compare the [source contracts](../api_docs/README.md), native adapter allowlist and live tool catalog.
-3. Connect Health Assistant (Entra) and use the Workout Intelligence Agent control layer and bundled references. Keep Function credentials out of the connector. Publishing a plugin is separate from merging documentation.
+3. Connect Health Assistant (Native Entra) and use the Workout Intelligence Agent control layer and bundled references. Keep Function credentials out of the connector. Publishing a plugin is separate from merging documentation.
 
 ### For Developers
 

@@ -34,7 +34,7 @@ For Tables, an explicit connection string takes priority, followed by `AZURE_TAB
 
 A push to `main` or manual dispatch starts the deploy job. A pull request alone does not run it. The workflow installs `requirements.txt` and `.[dev]`, then runs `python -m pytest tests/ -v`. A failing test step blocks the deployment.
 
-The workflow targets `func-healthassistant-prod-59o7` through `Azure/functions-action@v1` using `AZURE_FUNCTIONAPP_PUBLISH_PROFILE`. It submits the repository root with [`.funcignore`](../../.funcignore) filtering and enables a remote Oryx build. The checkout includes `api_docs/`. The filter excludes `docs/`, tests, scripts and local Python packages. This workflow does not update Terraform or publish a ChatGPT plugin.
+The workflow targets `func-healthassistant-prod-59o7` through `Azure/functions-action@v1` using `AZURE_FUNCTIONAPP_PUBLISH_PROFILE`. It submits the repository root with [`.funcignore`](../../.funcignore) filtering and enables a remote Oryx build. Set `API_DOCS_DIR=/home/site/wwwroot/api_docs` on the Linux worker. The checkout includes `api_docs/`. Check that a protected `GET /api/openapi.yaml` returns the expected semantic version and that an authenticated MCP client can list 18 tools. A 200 JSON-RPC response can still contain an error. The filter excludes `docs/`, tests, scripts and local Python packages. This workflow does not update Terraform or publish a ChatGPT plugin.
 
 A documentation merge with `[skip ci]` leaves the deployed Function package unchanged. The deployed YAML supplies the native catalog. Deploy to update it.
 
