@@ -1,10 +1,10 @@
 # Health Assistant MCP Documentation Architecture
 
-Version: 2.0.1
+Version: 2.0.2
 
 This document defines documentation authority boundaries for the Workout Intelligence Agent's MCP-facing behavior, semantics, and tool catalog.
 
-The public integration is the **Health Assistant MCP Server**, exposed by Azure API Management. The Health Assistant REST API is its internal tool-generation backend; ChatGPT must not be configured to call it through the legacy Custom GPT Actions model.
+The **Health Assistant (Native Entra)** connector uses the native Health Assistant MCP Server on the Function App. The worker exposes the approved tools using delegated Entra authorization and binds the caller to the configured athlete.
 
 ## Authority by Subject
 
@@ -32,7 +32,7 @@ Apply each source within its stated subject. The Control Layer Instructions gove
 
 ## Plugin references
 
-Use `WIA_REFERENCE_GUIDE.md` in the plugin’s bundled `references/` for document ownership. The control instructions govern behavior and the connected Health Assistant (Entra) catalog defines callable tools. Repository edits reach the bundle only when published.
+Use `WIA_REFERENCE_GUIDE.md` in the plugin’s bundled `references/` for document ownership. The control instructions govern behavior and the connected Health Assistant (Native Entra) catalog defines callable tools. Repository edits reach the bundle only when published.
 
 ## Non-Goals For Markdown Guides
 

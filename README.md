@@ -2,7 +2,7 @@
 
 Azure Function App that parses FIT workout files from multiple sources (OneDrive Personal, Garmin Connect, direct upload), integrates body metrics from Withings, and provides a comprehensive Semantic API for training intelligence powered by ChatGPT.
 
-The [Workout Intelligence Agent](docs/gpt/INSTRUCTIONS.md) uses the **Health Assistant (Entra)** connector. Azure API Management hosts the MCP server. This repository implements the Azure Functions REST backend, source integrations and training analytics.
+The [Workout Intelligence Agent](docs/gpt/INSTRUCTIONS.md) uses the **Health Assistant (Native Entra)** connector. Azure API Management hosts the MCP server. This repository implements the Azure Functions REST backend, source integrations and training analytics.
 
 ## Quick Navigation
 
@@ -682,7 +682,7 @@ See [OneDrive setup](docs/devops/BACKENDS.md#healthfit-onedrive-integration). Th
 
 ## Integration with ChatGPT
 
-The [tool guide](docs/gpt/GPT_ACTIONS_GUIDE.md) describes how the Workout Intelligence Agent uses Health Assistant (Entra). The [MCP guide](docs/devops/MCP_GATEWAY_DESIGN.md) covers the native URL and OAuth setup. Do not import the backend REST spec as a ChatGPT Action.
+The [tool guide](docs/gpt/GPT_ACTIONS_GUIDE.md) describes how the Workout Intelligence Agent uses Health Assistant (Native Entra). The [MCP guide](docs/devops/MCP_GATEWAY_DESIGN.md) covers the native URL and OAuth setup. Do not import the backend REST spec as a ChatGPT Action.
 
 1. Skip live calls for questions that need no athlete data. Start the first data-dependent request with `getAgentContext`.
 2. Use `getPlanningContext` for readiness, planning or fresh-source questions. Its default window is 45 days. Reserve `force=true` for an explicit refresh request.
