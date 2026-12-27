@@ -1,6 +1,6 @@
 # Health Assistant MCP Semantic Layer
 
-Version: 9.0.0
+Version: 9.0.1
 
 The Health Assistant MCP Server is the **read + agent-memory write tool surface** for the Workout Intelligence Agent. It exposes meaningful, human-centric training tools rather than raw table access. Azure API Management generates these tools from the source REST API.
 
@@ -13,11 +13,9 @@ The Health Assistant MCP Server is the **read + agent-memory write tool surface*
 > - Agent-memory architecture and storage semantics: `AGENT_MEMORY.md`
 > - GPT call ordering: `GPT_ACTIONS_GUIDE.md`
 
-## Knowledge Base Constraints
+## Plugin references
 
-- The ChatGPT knowledge base is a flat uploaded document set.
-- Repo-relative links are not reliable at runtime.
-- Cross-references should use uploaded document names.
+Use `WIA_REFERENCE_GUIDE.md` in the plugin’s bundled `references/` for document ownership. The control instructions govern behavior and the connected Health Assistant (Entra) catalog defines callable tools. Repository edits reach the bundle only when published.
 
 **Phase 1 Note:** This system is currently deployed for single-athlete use. Most tools default `athlete_id` to `"rob"` when not provided. Multi-athlete architecture exists, but strict enforcement is deferred to Phase 2.
 
@@ -50,7 +48,7 @@ For tool-level contract details and examples, use the Health Assistant MCP Serve
 ## Scope Protections
 
 - `athlete_id` selects the athlete’s records and generally defaults to `rob`.
-- APIM authorizes the caller independently by delegated scope, Entra client ID, and Entra user object ID. Tool input bounds constrain retrieval.
+- APIM checks delegated scope and any configured client and user allowlists. These policies do not map the caller to the requested `athlete_id`.
 - Summary-first response philosophy (time series requested explicitly)
 - Prefer bounded windows over broad historical sweeps unless the user asks for longitudinal analysis.
 
@@ -59,6 +57,12 @@ For tool-level contract details and examples, use the Health Assistant MCP Serve
 ## Semantic Rules (Non-OpenAPI)
 
 These are behavioral semantics and interpretation constraints, not transport contracts.
+
+### Training state
+
+Use `getCurrentTrainingState` for a UTC snapshot and `getTrainingStateHistory` for daily projections. The relative window defaults to 45 days and caps at 90. An explicit `since` sets the start directly. Both endpoints are included, so a two-day lookback can yield three rows. Use the returned count and effective dates.
+
+Report Garmin readiness separately from the composite readiness score. Do not substitute one for the other or recompute a missing score. A null fatigue index can reflect a zero denominator.
 
 ### Zone Time Units
 

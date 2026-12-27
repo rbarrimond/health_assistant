@@ -1,6 +1,6 @@
 # MCP Tool Guide — Workout Intelligence Agent
 
-Version: 5.0.0
+Version: 5.0.1
 
 > **Document role:** Operational procedure only. This file defines API call ordering and usage flow.
 > Behavior, safety, and interpretation authority live in the **Workout Intelligence Agent Control Layer Instructions**.
@@ -14,11 +14,9 @@ It is the operational companion to:
 - `SEMANTIC_LAYER_API.md`
 - `WORKOUT_SCHEMA.md`
 
-## Knowledge Base Constraints
+## Plugin references
 
-- The ChatGPT knowledge base is a flat uploaded document set.
-- Repo-relative links are not reliable at runtime.
-- Cross-references should use uploaded document names.
+Use `WIA_REFERENCE_GUIDE.md` in the plugin’s bundled `references/` for document ownership. The control instructions govern behavior and the connected Health Assistant (Entra) catalog defines callable tools. Repository edits reach the bundle only when published.
 
 ## Behavioral Rules
 
@@ -38,33 +36,10 @@ If a tool fails, report the missing context and use any verified results that st
 
 A successful planning response can still contain older stored data when a source fails or has not exported a new record. Check the returned workout dates and measurement timestamps when available. If the expected workout or measurement is absent, say it has not appeared in the available data. Use `force=true` only when the athlete explicitly asks for a source refresh or retry. Avoid repeated refresh calls for the same question.
 
-## ChatGPT Integration Examples
+## Choosing a read
 
-These examples are sequencing illustrations only. For exact tool input and canonical examples, use the Health Assistant MCP Server catalog.
-
-"What should I do tomorrow?"
-
-```text
--> getAgentContext(athlete_id="rob")
--> getPlanningContext(athlete_id="rob", days=45, force=false)
--> Returns: Last hard day, Z2 volume, intensity load, flags
-```
-
-Check Weight Trend
-
-User: "Show my weight trend for the last 30 days"
-
-ChatGPT invokes `getPhysiometricsHistory` with `athlete_id=rob`, `metrics=["weight_kg"]`, and `days=30`.
-
-ChatGPT responds: "Here are your weight entries from the last 30 days (most recent first). If you'd like, I can summarize the trend from the returned data."
-
-Check Current Physiometrics
-
-User: "What are my current FTP and LTHR?"
-
-ChatGPT invokes `getCurrentPhysiometrics` with `athlete_id=rob`.
-
-ChatGPT responds: "Your current FTP is 295 W and LTHR is 178 bpm (per the latest physiometrics)."
+- For readiness today, load agent context if needed, refresh planning context, then use the current training state for any missing snapshot fields. Distinguish provider readiness from the composite.
+- For a completed historical interval, use a bounded history or rollup after agent context. Request workout or lap detail only when summaries cannot answer the question.
 
 ## Primary Tools (Order of Preference)
 
@@ -126,10 +101,15 @@ ChatGPT responds: "Your current FTP is 295 W and LTHR is 178 bpm (per the latest
 - `listAgentObservations`
 - Use to list observations. `addAgentObservation` and `updateAgentObservation` change persistent memory and require explicit user confirmation under the Control Layer Instructions.
 
+12. **Training state**
+
+- `getCurrentTrainingState` returns a snapshot computed on demand.
+- `getTrainingStateHistory` returns daily projections over an inclusive date range. Use for trends and report gaps.
+
 <!-- markdownlint-enable MD029 -->
 
 ---
 
 ## MCP Authentication
 
-Workout Intelligence Agent uses the connected **Health Assistant (Entra)** plugin. APIM verifies the delegated `mcp.access` scope, the approved Entra client, and the approved Entra user. APIM supplies the Azure Functions credential on the backend. The Control Layer Instructions govern when to ask before a write.
+Workout Intelligence Agent uses the connected **Health Assistant (Entra)** plugin. APIM verifies the delegated `mcp.access` scope and applies client and user restrictions when their allowlists are configured. APIM supplies the Azure Functions credential on the backend. The Control Layer Instructions govern when to ask before a write.

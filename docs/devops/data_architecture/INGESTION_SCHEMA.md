@@ -1,6 +1,6 @@
 # Ingestion Schema
 
-Version: v15.8.2
+Version: v15.8.3
 
 This document defines the current ingestion payloads, FIT model architecture, and IngestionState table schema.
 It is intentionally explicit to avoid ambiguity between ingestion metadata and workout metrics.
@@ -45,7 +45,7 @@ Canonical schema documentation is centralized in this document.
 
 ### Canonical schema version
 
-- `canonical_schema_version` persisted in Workouts is sourced from `CANONICAL_SCHEMA_VERSION` in `TrainingAnalyticsPlatform/storage/table_storage.py`.
+- `canonical_schema_version` persisted in Workouts is sourced from `CANONICAL_SCHEMA_VERSION` in `TrainingAnalyticsPlatform/storage/storage_infrastructure.py`.
 - The value is attached during ingestion in `FitIngestionBaseHandler._parse_and_store()`.
 
 Current canonical schema version: `2.0.3`.
@@ -65,7 +65,7 @@ All ingestion-related schema/code version constants must be documented here.
 | Version | Current value | Code source | Purpose |
 | --- | --- | --- | --- |
 | `INGEST_VERSION` | `v15.8.3` | `TrainingAnalyticsPlatform/ingestion/constants.py` | Ingestion code version persisted to `IngestionState.ingest_version`. |
-| `CANONICAL_SCHEMA_VERSION` | `2.0.3` | `TrainingAnalyticsPlatform/storage/table_storage.py` | Canonical parquet schema version persisted to `Workouts.canonical_schema_version`. |
+| `CANONICAL_SCHEMA_VERSION` | `2.0.3` | `TrainingAnalyticsPlatform/storage/storage_infrastructure.py` | Canonical parquet schema version persisted to `Workouts.canonical_schema_version`. |
 | `CANONICAL_METADATA_SCHEMA_VERSION` | `2.4.0` | `TrainingAnalyticsPlatform/ingestion/constants.py` | Version emitted in canonical `metadata.json` as top-level `metadata_schema_version`. |
 | `METADATA_MESSAGES_SCHEMA_VERSION` | `1.0.0` | `TrainingAnalyticsPlatform/ingestion/constants.py` | Version emitted in raw FIT metadata-messages artifact (`build_metadata_messages`). |
 | `LAPS_SCHEMA_VERSION` | `1.0.0` | `TrainingAnalyticsPlatform/ingestion/constants.py` | Version emitted in `laps.json` as `schema_version`. |

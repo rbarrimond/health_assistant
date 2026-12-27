@@ -1,73 +1,11 @@
-# Monitoring Strategy: Power BI + OneDrive Sync
+# Monitoring Health Assistant
 
-## Executive Summary
+Use the shared Application Insights resource for Function health and the APIM diagnostic setting for gateway events. [host.json](../../host.json) enables sampling with a target of 20 telemetry items per second. [Python logging](../../TrainingAnalyticsPlatform/platform/logging_setup.py) provides JSON formatting. Use correlation identifiers where available and keep credentials and athlete payloads out of diagnostic examples.
 
-Recommendation: Power BI for data analytics + Azure Monitor for Function App health. File sync is handled by OneDrive (Microsoft Graph) in Azure Functions.
-
-| Aspect | Power BI | OneDrive File Sync (WebDAV) | Winner |
-| --- | --- | --- | --- |
-| Setup Complexity | 15 minutes | Low (WebDAV creds + timer) | Power BI ✅ |
-| Ongoing Maintenance | Minimal | Low | Power BI ✅ |
-| Cost | $10-15/user/month | Included (Functions + storage) | Power BI ✅ |
-| Visualization Quality | Excellent time-series, heatmaps | N/A (sync only) | Power BI ✅ |
-| Domain Fit | Perfect (training analytics) | File ingestion only | Power BI ✅ |
-| Integration | Direct Table Storage | OneDrive Personal folder sync | Power BI ✅ |
-| Learning Curve | Power BI UI (easy) | WebDAV basics | Power BI ✅ |
-
-## Why Power BI
-
-### 1. **Solves the Right Problem**
-
-- **Goal**: Monitor and analyze training data in Azure Table Storage
-- **Power BI**: Direct connectors to Table Storage, real-time dashboards, built-in time-series visualizations
-- **OneDrive (Microsoft Graph)**: Used for file ingestion only, not analytics
-
-### 2. Simplicity & Speed
-
-```text
-Power BI approach:
-- Connect to Storage Account (20 sec)
-- Select tables (10 sec)
-- Build dashboard (5 min)
-= 15 minutes total
-
-OneDrive sync approach:
-- Set WebDAV credentials (5 min)
-- Configure folder path + lookback (2 min)
-- Enable timer trigger (0 min)
-= ~10 minutes
-```
-
-### 3. **Cost Efficiency**
-
-- **Power BI**: $10-15/user/month (only athletes using it)
-- **OneDrive (Microsoft Graph)**: No direct cost, but requires OAuth refresh token
-- **Azure Monitor**: ~$5-10/month for diagnostics (handles Function App health)
-
-### 4. **Perfect for This Domain**
-
-Training data is inherently time-series and multi-dimensional:
-
-- Weekly volume trends
-- Zone distribution analysis
-- Fatigue patterns
-- Intensity vs. recovery
-- Power/heart-rate trends
-
-Power BI excels at these visualizations. OneDrive (Microsoft Graph) is for file synchronization.
-
-### 5. **Alignment with Architecture**
-
-This project separates concerns:
-
-- **Ingestion**: OneDrive Personal → Azure Functions (Timer + HTTP)
-- **Storage**: Azure Table Storage
-- **Analytics**: Power BI (this is the read layer)
-- **Integration**: ChatGPT via Semantic Layer API
-
-Power BI fits naturally as the analytics layer. The OneDrive sync already handles file ingestion.
-
----
+- Check storage reachability with `GET /api/health`. Correlate deployment time with request failures and duration.
+- Separate OAuth failures and gateway throttling from Function and provider errors. For stale planning results, inspect the pre-sync outcome per source and the age of the latest records.
+- Monitor timer executions and both queue consumers. See [scheduled work](../../README.md#scheduled-work).
+- The Power BI sections below describe optional reporting. OneDrive ingestion uses Microsoft Graph. Queryable workout fields live in Tables and detailed metrics in Blob Storage. Verify the data source behind each visualization before using it.
 
 ## Implementation: Power BI Dashboard
 

@@ -1,17 +1,15 @@
 # Agent Memory System
 
-Version: 2.3.0
+Version: 2.3.1
 
 > **Document role:** Memory architecture and behavioral storage guidance.
 > Tool contracts (names, parameters, payload schemas, auth) are normative in the **Health Assistant MCP Server catalog**.
 >
 > **Behavior authority:** Reasoning and safety rules are governed by the **Workout Intelligence Agent Control Layer Instructions**.
 
-## Knowledge Base Constraints
+## Plugin references
 
-- The ChatGPT knowledge base is a flat uploaded document set.
-- Repo-relative links are not reliable at runtime.
-- Cross-references should use uploaded document names.
+Use `WIA_REFERENCE_GUIDE.md` in the plugin’s bundled `references/` for document ownership. The control instructions govern behavior and the connected Health Assistant (Entra) catalog defines callable tools. Repository edits reach the bundle only when published.
 
 ## Overview
 
@@ -23,6 +21,8 @@ This document covers memory storage semantics. Behavior authority lives in:
 
 - Workout Intelligence Agent Control Layer Instructions for reasoning and safety rules
 - `GPT_ACTIONS_GUIDE.md` for MCP tool call order
+
+Require explicit user confirmation before creating or updating any preference or observation, including status changes.
 
 ## Architecture
 
@@ -106,7 +106,7 @@ Memory endpoint families:
 - preference item lifecycle operations
 - observation lifecycle operations
 
-Default list/query behavior excludes records with `status=archived`. To include archived items, use `status=all` on memory read endpoints.
+Default list/query behavior excludes records with `status=archived`. On list requests, `status=archived` returns archived records alone. Use `status=all` for active, resolved and archived records together.
 
 ## Future Enhancements
 

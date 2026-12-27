@@ -1,86 +1,17 @@
-# Postman Testing Guide for Health Assistant Function App
+# Health Assistant Postman guide
 
-**Quick Reference**: Ready-to-use API testing collection covering the current endpoint surfaces.
-
-**Latest Update** (March 4, 2026): Ingestion handlers refactored for improved maintainability and structured logging. Collection and API alignment validated with no breaking API changes.
-
-## Quick Links
-
-- [API Alignment Report](./API_ALIGNMENT.md) - Verification that collection, openapi.yaml, and function_app.py are aligned
-- [postman_collection.json](./postman_collection.json) - Ready-to-use test collection (import this!)
-- [Complete API Reference](../../docs/gpt/SEMANTIC_LAYER_API.md) - Full API documentation
-
-## What's Included
-
-The Postman collection provides organized testing for:
-
-- ✅ **Agent Memory System** (6 requests) - Preferences, observations, context
-- ✅ **Planning & Analysis** (8 requests) - Planning context, workouts, rollups, zones
-- ✅ **Real Data Tests** (3 requests) - Actual FIT files (small, medium, large)  
-- ✅ **Physiometrics** (3 requests) - Body metrics CRUD operations
-- ✅ **Configuration** (4 requests) - Config management and asset endpoints
-- ✅ **Backend Integration** (9 requests) - OneDrive sync, Garmin sync, Intervals.icu sync, Withings OAuth flows
-- ✅ **System Health** (1 request) - Health check endpoint
-
-**Total**: Collection includes pre-configured requests across all core categories and is maintained as endpoints evolve.
-
-## Import Collection
-
-1. Open Postman
-2. Click **Import** button
-3. Select `postman_collection.json` from this directory
-4. The collection "Health Assistant - FIT File Processing" will be imported
+Import [postman_collection.json](postman_collection.json) and check the [coverage report](API_ALIGNMENT.md). Choose requests individually. The collection includes uploads, configuration changes, synchronization and persistent memory writes. Use isolated development storage for fixtures.
 
 ## Setup
 
-### Local Development
+- For REST, set `base_url` to the value of `base_url_local` or the intended `base_url_azure` without a trailing slash. Requests already include `/api`. For a protected host set `function_key` privately. The collection sends `x-functions-key` by default. The health check, Withings callback and webhook requests opt out.
+- For MCP, set `mcp_url` to the [gateway endpoint](../../docs/devops/MCP_GATEWAY_DESIGN.md) and `mcp_access_token` to a delegated Entra bearer token with `mcp.access`. Check `mcp_protocol_version`, initialize, retain `mcp_session_id` when issued, send the initialized notification and list tools. A tool call can access private records or trigger source sync.
+- Review `athlete_id`, `workout_id` and other fixture variables before sending. Keep keys, tokens, session IDs and private responses out of exported environments and commits.
+- Sample OAuth codes cannot authorize accounts. For the OneDrive callback, the host requires a separate Function credential. Read [backend limitations](../../docs/devops/BACKENDS.md) before testing consent.
 
-- Ensure your Azure Function is running locally (default: `http://localhost:7071`)
-- Run the function using: `func host start`
+## Agent context
 
-### Response Compression
-
-API responses support `gzip` content encoding when requests include `Accept-Encoding: gzip`.
-`deflate` and `br` are not part of the current response encoding contract.
-For consistency across clients and environments, Postman requests should use `Accept-Encoding: gzip` when testing compressed responses.
-
-### Health Check
-
-The `/health` endpoint is **anonymous** (no authentication required) and returns:
-
-```json
-{
-  "status": "healthy",
-  "timestamp": "2026-01-28T10:30:00.000000+00:00",
-  "storage": "ok"
-}
-```
-
-Returns HTTP 503 with `"status": "degraded"` if storage connectivity fails.
-
-### Azure Deployment
-
-- Set the Postman variable `azure_function_name` to your deployed function app name
-- Go to: Collection → Variables → Set `azure_function_name`
-
-## Agent Memory Endpoints (Priority 0)
-
-The collection includes a dedicated **Agent Memory** folder with 6 endpoints for managing user preferences and training observations:
-
-### Core Endpoints
-
-1. **GET /api/agent/context** - Priority 0 endpoint that returns combined context (preferences + active observations). Call this at conversation start.
-2. **GET /api/agent/preferences** - Get user training preferences (goal, phase, sports, FTP test cadence)
-3. **POST /api/agent/preferences** - Update preferences (requires function key)
-4. **GET /api/agent/observations** - List training observations filtered by status (active/resolved/archived)
-5. **POST /api/agent/observations** - Add new observation (fatigue, injury, performance, etc.)
-6. **PATCH /api/agent/observations/{id}** - Update observation status (requires function key)
-
-### Usage
-
-- **GET endpoints** are public (no auth required)
-- **POST/PATCH endpoints** require function key authentication
-- See [AGENT_MEMORY.md](../../docs/gpt/AGENT_MEMORY.md) for detailed documentation
+Follow the [agent guide](../../docs/gpt/GPT_ACTIONS_GUIDE.md) for startup and freshness checks. Confirm each preference or observation write with the user. Use the [REST contracts](../../api_docs/README.md) for direct HTTP requests.
 
 ## Test Requests
 
@@ -111,7 +42,7 @@ The collection includes three real FIT files from the `data/` folder with actual
 1. Import the collection
 2. Navigate to "Real Data Tests" folder
 3. Run any of the three requests
-4. These files are loaded directly from the `data/` folder (no copy/paste needed!)
+4. The collection embeds the request bodies. Review the destination before uploading.
 
 ### 1. Process FIT File - Local Development
 
@@ -271,7 +202,7 @@ base64 -i your_workout.fit
 
 - **500 Errors**: Check function logs for parsing or storage errors
 - **400 Bad Request**: Verify JSON payload structure and required fields
-- **401 Unauthorized**: Add function key for admin endpoints
+- **401 Unauthorized**: Check the inherited Function key for protected REST requests or the delegated bearer token for MCP
 - **404 Not Found**: Check endpoint URL and workout_id
 
 ### Data Issues
@@ -282,13 +213,7 @@ base64 -i your_workout.fit
 
 ## Additional Resources
 
-- [Complete API Reference](../../docs/gpt/SEMANTIC_LAYER_API.md) - Current endpoint documentation
+- [API reference](../../api_docs/README.md) - REST contracts and MCP mapping
 - [Test Data Files](../data/README.md) - FIT file details and conversion scripts
 - [Main Testing Guide](../README.md) - Test strategy and suite overview
 - [API Alignment Report](./API_ALIGNMENT.md) - Collection consistency verification
-
----
-
-**Collection Status**: ✅ Aligned with Function App endpoint surfaces
-
-**Last Updated**: February 2026

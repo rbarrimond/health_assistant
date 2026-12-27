@@ -258,7 +258,7 @@ For automatic FIT file sync from OneDrive Personal (`/Apps/HealthFit` folder):
 3. Grant permissions
 4. Refresh token stored automatically
 
-**See**: [../docs/devops/BACKENDS.md](../docs/devops/BACKENDS.md#onedrive-personal-integration) for complete setup guide.
+**See**: [../docs/devops/BACKENDS.md](../docs/devops/BACKENDS.md#healthfit-onedrive-integration) for complete setup guide.
 
 ### Withings Integration
 
@@ -332,12 +332,12 @@ curl "http://localhost:7071/api/workouts/{workout_id}/recalculated?athlete_id=ro
 **Update via API** (recommended):
 
 ```bash
-curl -X POST "http://localhost:7071/api/config/update?code=<function_key>" \
+curl -X POST -H "x-functions-key: $FUNCTION_KEY" "http://localhost:7071/api/config/update" \
   -H "Content-Type: application/json" \
   -d '{"athlete_id": "rob", "power": {"ftp_watts": 270}}'
 
-# Reload configuration
-curl -X POST "http://localhost:7071/api/config/reload"
+# Check the change history
+curl -H "x-functions-key: $FUNCTION_KEY" "http://localhost:7071/api/config/history?limit=5"
 ```
 
 **Update via environment variables**:

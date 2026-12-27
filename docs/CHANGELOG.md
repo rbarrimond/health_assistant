@@ -8,6 +8,15 @@ Change history for the Health Assistant / Workout Intelligence Agent system. Ent
 - Version bumps noted as: `[component vX.Y.Z]`
 - Related changes grouped under common themes
 
+## Unreleased
+
+### Constitutional sweep against `0476afc`
+
+- Documented the installed Workout Intelligence Agent v5.0.0 instructions, bundled reference routing, freshness checks and confirmation for all four memory writes. Updated the routing guide to v2.0.1, agent memory to v2.3.1 and the tool guide to v5.0.1.
+- Corrected current and historical training-state schemas and examples, observation confirmation hints and authorization descriptions [semantic API and guide v9.0.1, operations API v4.9.0]. Added the Withings verification ping to Postman. Flagged the OneDrive callback authorization conflict and Withings acknowledgment behavior.
+- Documented the implemented Entra and APIM policies, Terraform and application storage ownership, timer schedules and GitHub deploy workflow [gateway guide v1.1.0, canonical architecture v2.2.5].
+- No runtime, persisted schema, ingest algorithm, infrastructure or plugin release. The ingestion guide now reflects the existing `v15.8.3` constant. Review the semantic import on the next Terraform plan.
+
 ## 2026-12-13
 
 ### BREAKING: Health Assistant MCP Server Migration [application v5.0.0, semantic API v9.0.0, MCP interface v1.0.0]

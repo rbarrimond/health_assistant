@@ -6,7 +6,7 @@ This directory contains all documentation for the Health Assistant / Workout Int
 
 Documentation is organized by audience:
 
-- **`gpt/`** — Agent Knowledge (upload to the Workout Intelligence Agent using the Health Assistant MCP Server plugin)
+- **`gpt/`** — Workout Intelligence Agent instructions and source references
 - **`gpt/context/`** — Domain-specific context (optional upload)
 - **`devops/`** — Developer & operations reference (do not upload to ChatGPT)
 
@@ -14,25 +14,9 @@ Documentation is organized by audience:
 
 ## Health Assistant MCP Plugin Integration
 
-**Active integration**: Health Assistant MCP Server plugin for ChatGPT
+The Workout Intelligence Agent uses **Health Assistant (Entra)**. APIM exposes the MCP endpoint and verifies delegated OAuth tokens. The Function App serves REST operations. The [gateway guide](devops/MCP_GATEWAY_DESIGN.md) distinguishes implemented policies from design goals.
 
-The public integration is the MCP server endpoint published by Azure API Management.
-
-- **MCP server**: APIM-hosted MCP endpoint
-- **Authentication**: Microsoft Entra OAuth bearer token
-- **Source REST contract**: `api_docs/openapi.yaml`
-- **Legacy Custom GPT Actions/OpenAPI setup**: deprecated; do not configure it as the public MCP transport
-
-**Setup**:
-1. Deploy the Azure infrastructure, including APIM and private Function connectivity.
-2. Publish the Health Assistant MCP server from the source REST API.
-3. Register the APIM MCP endpoint as the ChatGPT plugin/server.
-4. Configure MCP OAuth authentication.
-5. Upload the agent knowledge documents from `docs/gpt/`.
-
----
-
-## Agent Knowledge (Upload to ChatGPT)
+## Agent instructions and bundled references
 
 Core agent behavior and API contracts for ChatGPT:
 
@@ -46,13 +30,14 @@ Core agent behavior and API contracts for ChatGPT:
 
 ---
 
-## Domain Context (Optional ChatGPT Upload)
+## Domain context
 
 Athlete-specific and training-specific knowledge:
 
 - **[gpt/context/ROB_CONTEXT.md](./gpt/context/ROB_CONTEXT.md)** — Athlete profile, training history
 - **[gpt/context/CYCLING_CONTEXT.md](./gpt/context/CYCLING_CONTEXT.md)** — Cycling training concepts
 - **[gpt/context/MOVESMETHOD_CONTEXT.md](./gpt/context/MOVESMETHOD_CONTEXT.md)** — Moves Method philosophy
+- [TC5000_INDOOR_WALKING_CONTEXT.md](gpt/context/TC5000_INDOOR_WALKING_CONTEXT.md) — Indoor walking context
 
 ---
 
@@ -93,13 +78,9 @@ Athlete-specific and training-specific knowledge:
 
 ### For Health Assistant MCP Plugin Setup
 
-1. Deploy this application and the APIM MCP gateway (see [devops/DEPLOYMENT.md](./devops/DEPLOYMENT.md)).
-2. Verify the APIM MCP endpoint and Protected Resource Metadata.
-3. Register the APIM MCP server with ChatGPT as the Health Assistant plugin/tool.
-4. Configure Microsoft Entra OAuth authentication; do not configure an Azure Functions function key in ChatGPT.
-5. Upload agent knowledge files from `gpt/` (7 core files).
-6. Optionally upload context files from `gpt/context/` (3 files).
-7. Save and publish the MCP plugin.
+1. Check the [deployment guide](devops/DEPLOYMENT.md) and verify the APIM resource metadata, Entra scope and client access.
+2. Compare the [source contracts](../api_docs/README.md), Terraform allowlist and live tool catalog.
+3. Connect Health Assistant (Entra) and use the Workout Intelligence Agent control layer and bundled references. Keep Function credentials out of the connector. Publishing a plugin is separate from merging documentation.
 
 ### For Developers
 
