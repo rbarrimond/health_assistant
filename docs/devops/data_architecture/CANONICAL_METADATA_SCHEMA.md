@@ -10,7 +10,7 @@
 
 This document specifies the structure of **metadata.json** blobs stored in Azure Blob Storage for each workout ingestion. The metadata.json file is the **authoritative source of truth** for all workout properties beyond the queryable subset stored in the Workouts table.
 
-**Storage Path**: `{container}/{athlete_id}/{workout_id}/metadata.json`
+**Storage Path**: `workouts/{workout_id}/metadata.json`
 
 **Semantic Zones**: The metadata structure is partitioned into semantic zones representing different aspects of the workout:
 
@@ -268,7 +268,7 @@ Mutable — may be updated by enrichment pipeline.
 
 **Blob Encoding**: UTF-8 JSON, JSON-serializable types only
 
-**Blob Path**: `workouts/{athlete_id}/{workout_id}/metadata.json`
+**Blob Path**: `workouts/{workout_id}/metadata.json`
 
 **Lifecycle**:
 

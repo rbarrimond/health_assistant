@@ -1,7 +1,7 @@
 # Canonical Data Architecture
 <!-- markdownlint-disable MD024 -->
 
-Version: 2.2.4
+Version: 2.2.5
 
 =====================================================================
 
@@ -27,30 +27,30 @@ This architecture enforces strict separation between:
 
 ## Section II. Workout Ingestion Artifacts
 
-At ingestion, each workout produces five immutable blobs and one Workout Table row.
+The ingestion layout uses five artifact paths and a Workouts row. [StorageInfrastructure](../../../TrainingAnalyticsPlatform/storage/storage_infrastructure.py) builds the paths from `workout_id`. Immutability is a design goal. The storage helpers allow overwrite, so reprocessing can replace an artifact.
 
 ---------------------------------------------------------------------
 
 ### 1. Raw FIT Archive (Immutable)
 
 Path:
-/workouts/{ingestion_id}/raw_fit.json.gz
+/workouts/{workout_id}/raw_fit.json.gz
 
 Purpose:
 
 - Full structural preservation
 - Schema evolution insurance
 - Vendor forensic capability
-- Re-decodable indefinitely
+- Reprocessing while the source archive is retained
 
-This file is never modified after ingestion.
+Preserve the original archive before reprocessing.
 
 ---------------------------------------------------------------------
 
 ### 2. AI Structural Analysis (Advisory)
 
 Path:
-/workouts/{ingestion_id}/fit_analysis.json
+/workouts/{workout_id}/fit_analysis.json
 
 Purpose:
 
@@ -71,7 +71,7 @@ Rules:
 ### 3. Canonical Record Stream (Authoritative)
 
 Path:
-/workouts/{ingestion_id}/canonical.parquet
+/workouts/{workout_id}/canonical.parquet
 
 Derived strictly from FIT `Record` messages.
 
@@ -102,7 +102,7 @@ This file is the authoritative substrate for all metrics.
 ### 4. Lap Messages (Contextual)
 
 Path:
-/workouts/{ingestion_id}/laps.json
+/workouts/{workout_id}/laps.json
 
 Purpose:
 
@@ -121,7 +121,7 @@ Laps are never flattened into canonical telemetry.
 ### 5. Metadata Messages
 
 Path:
-/workouts/{ingestion_id}/metadata.json
+/workouts/{workout_id}/metadata.json
 
 Contains structured FIT messages:
 
@@ -180,10 +180,10 @@ workout_id and athlete_id as specified here.
 
 Identity Model:
 
-- `ingestion_id` is the source-system identity used for idempotency and storage paths.
+- `ingestion_id` is the source-system identity used for idempotency.
 - `workout_id` is the semantic identity derived from FIT timestamps and sport.
 
-Implementation note: current storage paths use `workout_id` for blob prefixes. This is a known mismatch and will be refactored to align with the intended `ingestion_id`-keyed storage contract.
+Implementation note: current storage paths use `workout_id` for blob prefixes. A move to the proposed `ingestion_id` prefix would require a migration for existing readers and stored data.
 
 ---------------------------------------------------------------------
 
@@ -290,13 +290,13 @@ Failure semantics:
 
 **Blob-First Ingestion Model**: `Fetch → Archive Raw Payload → Validate → Upsert`
 
-All wellness data is archived as immutable raw payload blobs in `external-sources` before canonical table processing. This preserves replayability, forensic debugging, and deterministic reprocessing when adapter or schema logic evolves.
+Garmin and Intervals.icu sync handlers archive provider payloads in `external-sources`. Verify provider coverage and retention before assuming a record can be replayed.
 
 **Single Canonical Table**: `Physiometrics` (Azure Table Storage)
 
-**On-Demand Projection**: `TrainingState` computed fresh on request (no table)
+**On-Demand Projection**: `TrainingState` computed fresh on request from source records
 
-### PhysiometricsSnapshot v4.2.0: Simplified Schema
+### PhysiometricsSnapshot v4.3.0 (selected fields)
 
 **Table**: `Physiometrics`
 
@@ -366,20 +366,20 @@ training_stress_balance: Optional[float]        # Training stress balance
 atp_probability: Optional[float]                # ATP/energy availability (0-100)
 ```
 
-**Total**: 32 metric fields + 4 metadata fields = 36 fields
+See [the wellness models](../../../TrainingAnalyticsPlatform/models/wellness.py) for the complete field list.
 
 ### Source Precedence: Metric Ownership with Explicit Fallbacks
 
 Most fields use single-source ownership. A small set of training baseline metrics uses explicit fallback to preserve user-provided training configuration when Garmin values are unavailable.
 
-| Field Group | Exclusive Owner | Rationale |
+| Field Group | Source precedence | Rationale |
 | ----------- | --------------- | --------- |
 | **Body composition** (5) | Withings (primary), Intervals (fallback for weight/body fat) | Preserve continuity when Withings payloads are absent |
 | **Recovery metrics** (4) | Intervals (primary) | Primary HRV/sleep tracking source; Garmin resting HR less reliable |
 | **Activity** (1) | Intervals | Garmin step count less accurate |
 | **Nutrition** (4) | Intervals | Explicit nutrition logging |
 | **Extended recovery/body** (1) | Intervals (primary), Garmin (fallback) | Preserve oxygen saturation for wellness context |
-| **Performance baselines** (5) | Garmin for VO2max and cycling LTHR, recency-aware Garmin/chatgpt/manual for FTP/generic LTHR, Garmin primary for HRmax fallback | Preserve config-originated baseline values until newer Garmin baseline rows arrive |
+| **Performance baselines** | Garmin for VO2max and cycling LTHR, recency-aware Garmin/chatgpt/manual for FTP/generic LTHR, Garmin for HRmax in the consolidation resolver | Preserve config-originated baseline values until newer Garmin baseline rows arrive |
 | **Training state** (3) | Garmin | Proprietary training load algorithms |
 | **Extended training** (5) | Garmin | Proprietary recovery/readiness models |
 
@@ -391,98 +391,16 @@ Most fields use single-source ownership. A small set of training baseline metric
 - **FTP/LTHR are recency-aware across source-qualified rows**: compare `effective_date` first, then `updated_at_utc`; use `garmin -> chatgpt -> manual` only as a tie-breaker when timestamps are equivalent
 - **Cycling LTHR is Garmin-exclusive**: captured as `hr_lthr_cycling_bpm` and exposed separately from generic `hr_lthr_bpm`
 - **Cycling HR-zone reference semantics**: when canonical analytics use `LTHR` basis for a cycling workout, zone reference precedence is `hr_lthr_cycling_bpm -> hr_lthr_bpm -> runtime fallback`; non-cycling workouts continue using generic `hr_lthr_bpm`
-- **HRmax still uses limited fallback**: `garmin -> chatgpt -> manual`
+- **HRmax** uses Garmin in `SourcePrecedenceResolver.METRIC_SOURCES`. The storage API can also record explicit configuration values.
 
-### Ingestion Pathways: Direct Fetch Pattern
+### Ingestion and source resolution
 
-#### 1. Withings Measurements
+The [wellness handlers](../../../TrainingAnalyticsPlatform/handlers/wellness_sync.py) implement provider-specific sync. See [backend setup](../BACKENDS.md) for OAuth and [scheduled work](../../../README.md#scheduled-work) for the timer defaults.
 
-**Trigger**: Webhook POST from Withings API → HTTP 200 ACK immediately
-
-**Flow**:
-
-```text
-1. Withings API POST → /api/withings/webhook
-2. Extract athlete_id, measurement date from payload
-3. Validate webhook signature (security)
-4. Check WebhookDeduplication table (idempotency)
-5. Fetch measurement details via WithingsClient.get_measurement()
-6. Convert to PhysiometricsSnapshot via WithingsPhysiometricsAdapter
-7. Upsert to Physiometrics table (atomic)
-8. Record in WebhookDeduplication table
-9. Return HTTP 200```
-
-**Adapter**: `WithingsPhysiometricsAdapter.map_to_canonical()`
-- Sets: `weight_kg`, `fat_mass_kg`, `muscle_mass_kg`, `bone_mass_kg`, `body_fat_pct`
-- All other fields: `None` (respects exclusive ownership)
-
-**Idempotency**: Upsert by `(athlete_id, effective_date, source)` ensures safe retries without cross-source overwrites
-
-#### 2. Garmin Training State
-
-**Trigger**: Daily timer (3 AM UTC) or manual sync endpoint `/api/garmin/physiometrics/sync`
-
-**Flow**:
-```text
-1. Timer/HTTP trigger → GarminPhysiometricsHandler.sync_daily()
-2. Fetch training state via GarminConnectClient.get_training_state(date)
-3. Validate response structure
-4. Convert to PhysiometricsSnapshot via GarminTrainingStateAdapter
-5. Upsert to Physiometrics table (atomic)
-6. Return summary (dates processed, records upserted)
-```
-
-**Adapter**: `GarminTrainingStateAdapter.map_to_canonical()`
-
-- Sets: `ftp_watts`, `cycling_vo2max_ml_kg_min`, `hr_lthr_bpm`, `hr_max_bpm`, `training_load`, `recovery_time_minutes`, `readiness_score`, `training_effect_aerobic`, `training_effect_anaerobic`, `training_stress_score`, `training_stress_balance`, `atp_probability`
-- **Explicitly ignores**: `resting_hr_bpm`, `steps` (Intervals exclusive)
-- All other fields: `None`
-
-**Idempotency**: Upsert by `(athlete_id, effective_date, source)` ensures safe retries without cross-source overwrites
-
-#### 3. Intervals.icu Wellness
-
-**Trigger**: Daily timer or manual sync endpoint `/api/intervals/physiometrics/sync`
-
-**Flow**:
-
-```text
-1. Timer/HTTP trigger → IntervalsPhysiometricsHandler.sync_daily()
-2. Fetch wellness records via IntervalsClient.get_wellness(date_range)
-3. Validate response structure (check required fields)
-4. Convert to PhysiometricsSnapshot via IntervalsPhysiometricsAdapter
-5. Upsert to Physiometrics table (atomic)
-6. Return summary (dates processed, records upserted)
-```
-
-**Adapter**: `IntervalsPhysiometricsAdapter.map_to_canonical()`
-
-- Sets: `hrv_ln_rmssd`, `hrv_sdnn_ms`, `sleep_duration_sec`, `resting_hr_bpm`, `steps`, `calories_kcal`, `carbs_g`, `protein_g`, `fat_g`, `spo2_pct`
-- Fallback body composition: `weight_kg`, `body_fat_pct` (used when Withings rows are absent)
-- All other fields: `None`
-
-**Idempotency**: Upsert by `(athlete_id, effective_date, source)` ensures safe retries without cross-source overwrites
-
-### Consolidation: Multi-Source Merge (Nightly)
-
-**Handler**: `PhysiometricsConsolidationHandler`
-
-**Trigger**: Nightly timer (4 AM UTC) or manual endpoint `/api/physiometrics/consolidate`
-
-**Algorithm**:
-
-```text
-1. Query Physiometrics table for last 7 days (catch late arrivals)
-2. Group by (athlete_id, effective_date)
-3. For each group with multiple source rows:
-   a. Apply exclusive ownership rules (SourcePrecedenceResolver)
-   b. Merge fields from all sources into single canonical snapshot
-   c. Set data_sources = CSV of contributing sources
-   d. Upsert consolidated row to Physiometrics table
-4. Emit audit log of consolidation decisions
-```
-
-**Idempotency**: Safe to re-run any day; consolidation is deterministic over immutable source snapshots
+- Withings notifications reach `/api/withings/webhook`. The handler acknowledges and logs notifications. Use `POST /api/withings/sync` for a measurement fetch. There is no registered Withings-specific queue consumer.
+- Garmin physiometrics use `POST /api/garmin/physiometrics/sync` or the Monday 03:30 UTC default timer. Garmin activity sync has its own timer and endpoint.
+- Intervals.icu uses `POST /api/intervals/sync` or the Monday 02:00 UTC default timer.
+- Planning can invoke enabled sync paths. Provider failures can leave stored data unchanged. Resolve sources at read time using the effective date and [metric precedence](../../../TrainingAnalyticsPlatform/handlers/wellness_consolidation.py). The Function App registers no nightly consolidation timer or consolidation HTTP route.
 
 ### Physiometrics Storage Identity
 
@@ -493,71 +411,16 @@ Most fields use single-source ownership. A small set of training baseline metric
 
 This storage identity is intentionally source-qualified. Daily rows from different sources must coexist; using `effective_date` alone is a storage bug because it destroys provenance and breaks metric-precedence consolidation.
 
-**SourcePrecedenceResolver.METRIC_SOURCES**:
+The [consolidation resolver](../../../TrainingAnalyticsPlatform/handlers/wellness_consolidation.py) owns the field-by-field source map. Check the [storage read path](../../../TrainingAnalyticsPlatform/storage/physiometrics_storage.py) for persisted aliases and configuration values.
 
-```python
-{
-  "weight_kg": ["withings", "intervals"],
-    "fat_mass_kg": ["withings"],
-    "muscle_mass_kg": ["withings"],
-    "bone_mass_kg": ["withings"],
-  "body_fat_pct": ["withings", "intervals"],
-    
-    "hrv_ln_rmssd": ["intervals"],
-  "hrv_sdnn_ms": ["intervals", "garmin"],
-    "sleep_duration_sec": ["intervals"],
-    "resting_hr_bpm": ["intervals"],  # Intervals only
-  "spo2_pct": ["intervals", "garmin"],
-    
-    "steps": ["intervals"],  # Garmin ignored
-    
-    "calories_kcal": ["intervals"],
-    "carbs_g": ["intervals"],
-    "protein_g": ["intervals"],
-    "fat_g": ["intervals"],
-    
-    "ftp_watts": ["garmin", "chatgpt", "manual"],  # tie-breaker order after recency
-    "cycling_vo2max_ml_kg_min": ["garmin"],
-    "hr_lthr_bpm": ["garmin", "chatgpt", "manual"],  # tie-breaker order after recency
-    "hr_lthr_cycling_bpm": ["garmin"],
-    "hr_max_bpm": ["garmin", "chatgpt", "manual"],
-    
-    "training_load": ["garmin"],
-    "recovery_time_minutes": ["garmin"],
-    "readiness_score": ["garmin"],
-    
-    "training_effect_aerobic": ["garmin"],
-    "training_effect_anaerobic": ["garmin"],
-    "training_stress_score": ["garmin"],
-    "training_stress_balance": ["garmin"],
-    "atp_probability": ["garmin"],
-}
-```
+### Replay and recovery
 
-### Replay Capability
-
-To replay historic ingestion (when schema changes or bugs are fixed):
-
-1. **Mark existing rows for reprocessing**: Update `canonical_version` to trigger adapter logic
-2. **Re-fetch from sources**: Call sync endpoints with `lookback_days` parameter
-3. **Re-consolidate**: Run `PhysiometricsConsolidationHandler` for affected dates
-
-**Limitations**: No blob archive exists for physiometrics. Replay depends on source API availability and retention policies.
-
-### Error Handling & Recovery
-
-| Scenario | Action | Recovery |
-| -------- | ------ | -------- |
-| Source API fetch failure | Retry 3x with exponential backoff | Defer to next scheduled run |
-| Adapter validation failure | Log error + skip record | Continue processing remaining records |
-| Table upsert failure | Retry 3x with exponential backoff | Record in application logs |
-| Consolidation job failure | Log + defer | Idempotent; safe to re-run next day |
-| Webhook dedup collision | Skip processing (already handled) | No action needed |
+Check the source, target date, checkpoint, input availability and provider-specific retry policy. A missing archive can require a new provider fetch. Acknowledged notifications and successful planning responses alone cannot establish that measurements were stored. Verify the source-qualified rows and timestamps. Test reprocessing with isolated storage before replacing a production record.
 
 ### Schema Versioning
 
 - **Canonical Version**: `canonical_version` field tracks schema evolution (SemVer)
-- **Current Version**: `3.0.0` (simplified MVP with 25 fields)
+- **Current Version**: `4.3.0` (cycling LTHR and Garmin metric alias deduplication)
 - **Breaking Changes**: Require major version bump + migration script
 - **Additive Changes**: Minor version bump (backward compatible)
 - **Bug Fixes**: Patch version bump
@@ -572,7 +435,7 @@ To replay historic ingestion (when schema changes or bugs are fixed):
 
 ## Section VI. Training State Domain: On-Demand Projection
 
-**IMPORTANT**: TrainingState is **NOT stored** in a table. It is computed on-demand for each API request.
+The HTTP reads compute training state on demand.
 
 ### Architectural Decision
 
@@ -581,7 +444,7 @@ To replay historic ingestion (when schema changes or bugs are fixed):
 1. **Workouts table** (TSS history for rolling 7-day and 28-day windows)
 2. **Physiometrics table** (HRV, readiness, Garmin training state)
 
-**No TrainingState table exists**. All metrics are computed fresh on each request using Pandas/NumPy for rolling aggregations.
+Terraform and `MANAGED_TABLE_NAMES` include a table named `TrainingState`. The current and history methods in [PhysiometricsService](../../../TrainingAnalyticsPlatform/analytics/physiometrics_service.py) do not read it or upsert their results there.
 
 ### TrainingStateSnapshot Model
 
@@ -622,87 +485,9 @@ computed_at_utc: datetime                 # When projection was computed
 
 ### On-Demand Computation
 
-**SemanticLayer Methods**:
+The current projection uses the UTC date and returns `computed_at_utc` plus the current fields above. `mood`, `soreness` and `pred_recovery_days` currently return null. The history response places `athlete_id` and `computed_at_utc` at the top level. Each `data_points` entry contains the date, load, readiness and Garmin signals. See the [response schemas](../../../api_docs/openapi.yaml).
 
-```python
-def compute_current_training_state(athlete_id: str) -> Dict:
-    """Compute current training state (today's date)."""
-    # 1. Query Workouts table for last 28 days
-    # 2. Calculate rolling TSS (7-day, 28-day)
-    # 3. Compute CTS (28-day avg), ATS (7-day avg), fatigue_index (ATS/CTS)
-    # 4. Query latest Physiometrics for HRV and readiness
-    # 5. Compute composite readiness (if Garmin readiness not available)
-    # 6. Return TrainingStateSnapshot (in-memory)
-
-def compute_training_state_history(athlete_id: str, days: int = 45) -> Dict:
-    """Compute training state for each day in date range."""
-  # 1. Query Workouts once for the full [start_date - 28d, end_date] window
-  # 2. Resolve workout TSS once per workout for that shared window
-  # 3. Build daily rolling 7d/28d TSS sums in memory for each date in range
-  # 4. Query Physiometrics as-of each date and build TrainingStateSnapshot objects
-  # 5. Return list of TrainingStateSnapshot objects (all in-memory)
-```
-
-**Performance**: Training-state history is optimized to avoid re-querying overlapping workout windows and reloading the same workout analytics for each day. End-to-end latency depends on storage locality, the number of workouts in the requested window, and whether workout rows already carry table-level TSS values.
-
-### API Endpoints
-
-**Current Training State**:
-
-```http
-GET /api/training-state/current?athlete_id=rob
-
-Response:
-{
-  "athlete_id": "rob",
-  "effective_date": "2026-03-05",
-  "cts_rolling_7d": 42.5,
-  "cts_rolling_28d": 38.2,
-  "ats_rolling": 42.5,
-  "fatigue_index": 1.11,
-  "readiness_score": 75.0,
-  "garmin_readiness_score": 72.0,
-  "garmin_training_status": "PRODUCTIVE_2",
-  "garmin_training_load": 376.0,
-  "garmin_recovery_time_hours": 6.5,
-  "garmin_load_focus_low_aerobic_pct": 30.0,
-  "garmin_load_focus_high_aerobic_pct": 55.0,
-  "garmin_load_focus_anaerobic_pct": 15.0,
-  "data_sources": "workouts,physiometrics",
-  "canonical_version": "5.1.0",
-  "computed_at_utc": "2026-03-05T14:30:00Z"
-}
-```
-
-**Training State History**:
-
-```http
-GET /api/training-state/history?athlete_id=rob&days=45
-
-Response:
-{
-  "athlete_id": "rob",
-  "query_window": {
-    "start_date": "2026-01-19",
-    "end_date": "2026-03-05",
-    "days": 45
-  },
-  "count": 45,
-  "data_points": [
-    {
-      "effective_date": "2026-01-19",
-      "cts_rolling_7d": 38.2,
-      "cts_rolling_28d": 35.1,
-      "ats_rolling": 38.2,
-      "fatigue_index": 1.09,
-      "readiness_score": 72.0,
-      "garmin_readiness_score": 70.0
-    },
-    // ... 44 more daily snapshots
-  ],
-  "computed_at_utc": "2026-03-05T14:30:00Z"
-}
-```
+History reads a shared workout window, resolves TSS once per workout and reuses prefetched physiometrics as of each date. A `days` lookback defaults to 45 and is capped at 90. The service includes both endpoints, so a 45-day difference yields 46 daily entries. Supplying `since` sets the start directly. `until` defaults to the UTC date.
 
 ### Computation Rules
 
@@ -718,41 +503,21 @@ Response:
 **Fatigue Index**:
 
 - Fatigue Index = ATS / CTS (28-day)
-- Values < 1.0: Fresh (acute load below chronic baseline)
-- Values > 1.2: Fatigued (acute load elevated)
+- A zero 28-day denominator yields null. The ratio describes relative load. It does not establish a diagnosis or prescribe training.
 
-**Composite Readiness**:
+**Composite readiness**
 
-- If Garmin readiness available: Use Garmin value
-- Otherwise: Weighted average of HRV (normalized) + inverse fatigue index
-- HRV normalization: ln_rmssd 2.5-4.5 → 0-100 scale
-- Fatigue normalization: fatigue_index 0.5-2.0 → 100-0 scale (inverted)
+The service averages the normalized HRV and inverse fatigue components. It returns null if the HRV input is missing or the fatigue index is absent or nonpositive. `garmin_readiness_score` is an independent provider value. It never substitutes for `readiness_score`.
 
-### Immutability & Recomputability
+### Reproducibility
 
-**TrainingState is deterministic**:
-
-- Same Workouts + Physiometrics data → Same TrainingState output
-- No side effects; read-only computation
-- Safe to compute multiple times; results identical
-
-**No storage overhead**:
-
-- No TrainingState table to maintain
-- No nightly consolidation job needed
-- No versioning or migration complexity
-- Compute cost negligible (Pandas efficient)
-
-**Trade-offs**:
-
-- **Pros**: Simpler architecture, no stale data, always fresh
-- **Cons**: Compute cost per request (acceptable for low traffic)
+The same source records, effective date and calculation version yield the same metric values. The computation timestamp changes. Source corrections can change historical projections. Missing syncs can leave the underlying inputs stale.
 
 =====================================================================
 
 ## Section VII. Gear Domain
 
-Gear Table:
+Proposed Gear table (outside the current managed table list)
 PartitionKey = athlete_id
 RowKey = gear_id (UUID)
 
@@ -777,10 +542,10 @@ Relationships:
 ```text
 WORKOUT INGESTION:
   FIT Source (OneDrive / Garmin Connect / Direct Upload)
-    → Fetch + Store raw FIT binary
+    → Obtain FIT input
     → Parse + Validate (BaseFitModel)
     → Store blobs in workouts container:
-       - raw_fit.json.gz (immutable archive)
+       - raw_fit.json.gz (decoded archive)
        - fit_analysis.json (advisory)
        - canonical.parquet (authoritative telemetry)
        - laps.json (contextual)
@@ -789,80 +554,26 @@ WORKOUT INGESTION:
     → Record IngestionState (terminal marker)
     → Semantic layer computes lazily (NP, IF, TSS, zones, etc.)
 
-WELLNESS INGESTION (Blob-First Reproducible):
-  
-  [1] Withings Measurements
-    → Webhook POST → HTTP 200 ACK immediately
-    → Async: Fetch via WithingsClient + Store blob
-       external-sources/physiometrics/{athlete_id}/withings/webhooks/{timestamp}.json
-    → Record SourceIngestionState: "fetched"
-    → WithingsPhysiometricsProcessor runs (timer or on-demand):
-       • Download blob → deserialize JSON
-       • Validate semantic contract
-       • Map to PhysiometricsSnapshot via WithingsAdapterBase
-       • Upsert Physiometrics table
-       • Mark SourceIngestionState: "processed"
-  
-  [2] Garmin Training State
-    → Timer (3 AM UTC) or on-demand sync
-    → Fetch via GarminConnectClient + Store blob
-       external-sources/physiometrics/{athlete_id}/garmin/daily/{YYYY-MM-DD}.json
-    → Record SourceIngestionState: "fetched"
-    → GarminTrainingStateProcessor runs:
-       • Download blob → deserialize JSON
-       • Validate semantic contract
-       • Map to PhysiometricsSnapshot via GarminAdapterBase
-       • Upsert Physiometrics table
-       • Mark SourceIngestionState: "processed"
-  
-  [3] Intervals.icu
-    → Timer or on-demand sync
-    → Fetch wellness records + Store blob
-       external-sources/physiometrics/{athlete_id}/intervals/daily/{YYYY-MM-DD}.json
-    → Record SourceIngestionState: "fetched"
-    → IntervalsPhysiometricsProcessor runs:
-       • Download blob → deserialize JSON
-       • Validate semantic contract
-       • Map to PhysiometricsSnapshot via IntervalsAdapterBase
-       • Upsert Physiometrics table
-       • Mark SourceIngestionState: "processed"
-  
-CONSOLIDATION (Nightly):
-  
-  PhysiometricsConsolidationHandler:
-    → Query Physiometrics table for all sources on effective_date (catch late arrivals)
-    → Apply source precedence rules
-    → Optionally: Write consolidated snapshot (or merge at read-time via API projection)
-    → Emit audit log of merge decisions
-  
-  TrainingStateConsolidationHandler:
-    → Compute rolling TSS from Workouts (last 7 & 28 days)
-    → Fetch latest Physiometrics snapshot (HRV, readiness)
-    → Compute fatigue index, composite readiness
-    → Upsert TrainingState table
+WELLNESS INGESTION
+  Withings sync, Garmin physiometrics and Intervals.icu
+    → Provider-specific fetch and normalization
+    → Source-specific Physiometrics rows
 
-SEMANTIC LAYER:
-  → Read Workouts canonical.parquet (lazy; stream to CanonicalAnalyticsEngine)
-  → Compute derived metrics: NP, IF, TSS, power curves, HR zones, climbs, etc.
-  → Read PhysiometricsSnapshot + TrainingStateSnapshot for context
-  → Expose query APIs: current_physio(), history(), athlete_state(), etc.
+SEMANTIC LAYER
+  Workouts and Physiometrics → read-time analytics and training-state projections
+  Weekly rollup workflow → persisted WeeklyRollups
 ```
 
 ### Determinism & Reproducibility
 
 - **Canonical Parquet** (Workouts): Single source of metric truth; recomputable from raw FIT.
-- **Physiometrics Blobs** (external-sources): Immutable snapshots of vendor API responses; replayed to regenerate table rows.
+- **Physiometrics Blobs** (external-sources): Provider payloads where the sync path implements archival.
 - **TrainingState**: Pure computation over canonicalized Workouts + Physiometrics; deterministic and replayable.
 - **SourceIngestionState**: Audit trail of processor runs; enables forensic replay and version tracking.
 
 ### Replay Safety
 
-All ingestion is idempotent and replayable:
-
-- Upsert semantics ensure overwrites are safe.
-- Blob storage preserves original API responses indefinitely.
-- Schema versioning allows processors to evolve without breaking historical data.
-- No production side effects from re-processing; all writes are to canonical tables (append-safe and overwrite-safe).
+The ingestion-state checks help detect repeats. Forced reprocessing can still overwrite blobs and update tables. Check archive coverage, storage retention and migration compatibility before replay. Preserve original inputs and verify regenerated projections against known fixtures.
 
 =====================================================================
 

@@ -20,6 +20,19 @@ Explicit reference > Inference
 
 ---
 
+### Constitutional sweep
+
+When asked for a **constitutional sweep**, report the starting revision, discrepancies, evidence, corrections and remaining gaps. Review the following together.
+
+1. Read `docs/README.md` and the authority map in `docs/gpt/README.md`. Compare the Workout Intelligence Agent's instructions and bundled references with the repository. Check startup, refresh, confirmation for all memory writes and handling of missing evidence. Never fetch athlete records to verify tool metadata.
+2. Enumerate HTTP methods, route prefix, effective auth levels, timers and queues from `function_app.py` and `host.json`. Compare the union of both OpenAPI files and the Postman examples with those bindings. Check request defaults, status codes, schemas and references against handlers and tests.
+3. Compare semantic operation IDs and inputs with the Terraform `mcp_tools` allowlist and connected Health Assistant (Entra) catalog when available. Separate the OAuth policy at APIM from Function authentication. Check which controls are implemented and which remain design proposals.
+4. Trace storage initialization, canonical artifacts, version constants, source freshness and computed projections through `TrainingAnalyticsPlatform/` and `docs/devops/data_architecture/`. Apply Section III to persisted changes. Distinguish provisioned tables from populated data.
+5. Check dependencies, CI triggers, package exclusions, target, deployment credentials and referenced paths against the repository and companion Terraform. Correct stale documents and examples, record the changes in `docs/CHANGELOG.md` and flag implementation gaps separately. Keep a documentation sweep scoped to documentation and examples.
+6. Run Section XII. Report tests, coverage, skipped integrations, contract differences and anything that still needs live verification. Distinguish changes in Git from deployment, catalog import and plugin publication.
+
+---
+
 ## II. Object-Oriented Discipline Is Mandatory
 
 This system adheres to strict Object-Oriented Analysis and Design (OOAD) principles.
@@ -249,128 +262,31 @@ Causality > Cosmetic messaging
 
 This application depends on infrastructure provisioned by the **azure-infra** repository.
 
-### Infrastructure Stack
+### Infrastructure ownership
 
-```
-Azure Infrastructure (azure-infra - Terraform)
-  ↓ provisions ↓
-  - Function App hosting environment
-  - 5 Azure Table Storage tables
-  - Resource Group, Key Vault, Application Insights
-  - App Service Plan (B1)
-  - System-assigned Managed Identity (for Key Vault access)
-  ↓
-Health Assistant (this repo - Python)
-  ↓ deploys onto ↓
-  - Uses all infrastructure provisioned by azure-infra
-  - Retrieves secrets from Key Vault via Managed Identity
-  - Emits all telemetry to Application Insights
-  - Deployment orchestrated by GitHub Actions (OIDC federated credentials from Terraform)
-```
+The [Terraform root](https://github.com/rbarrimond/azure-infra/blob/main/main.tf) wires three modules.
 
-### When Adding Features Requiring Infrastructure Changes
+- `core` provides the shared B2 App Service plan, Key Vault, DNS, Application Insights and Log Analytics.
+- `health-assistant` owns the Linux Function App, managed identity, app settings, storage, seven declared tables and provider secrets. The Python storage layer manages a larger set. Check [the deployment guide](../docs/devops/DEPLOYMENT.md) before changing either side.
+- `health-assistant-mcp` configures Basic v2 APIM, the source API, MCP tools, Entra resource and backend key reference. Check the [gateway contract](../docs/devops/MCP_GATEWAY_DESIGN.md) before changing an operation ID, scope or authorization policy.
 
-If your feature addition needs new infrastructure:
-
-1. **New secrets or configuration**: Coordinate with `azure-infra` to add to Key Vault
-2. **New external OAuth integrations**: `azure-infra` must store OAuth credentials in Key Vault first
-3. **Scaling changes**: `azure-infra` manages Function App plan SKU and instance count
-4. **Storage schema changes**: This repo owns schema (no Terraform changes needed), but follow **Invariants and Versioning** (Section III)
-
-### Practical Workflow for Feature with Infrastructure Dependency
-
-**Example: Add Strava OAuth integration**
-
-```
-1. Design phase (this repo)
-   - Create feature branch: git checkout -b add/strava-integration
-   - Identify secrets needed: STRAVA_CLIENT_ID, STRAVA_CLIENT_SECRET
-   - Identify table storage needs: Any new schema?
-
-2. Coordinate with azure-infra
-   - Create PR in azure-infra to add secrets to Key Vault
-   - Reference that PR in your commit message
-   - Wait for azure-infra Terraform changes to merge + apply to prod
-
-3. Implement handler (this repo)
-   - Add TrainingAnalyticsPlatform/handlers/strava_handler.py
-   - Add @app.route('/strava/webhook') endpoint in function_app.py
-   - Add tests in tests/test_strava_handler.py
-   - Update docs/BACKENDS.md
-   - Bump version in pyproject.toml (MINOR for new integration)
-   - Add CHANGELOG entry
-
-4. Local validation
-   - pytest tests/ -v  # Must pass
-   - func host start --with-azurite  # Local testing
-
-5. Deployment
-   - Push to main
-   - GitHub Actions runs tests → deploys to Function App
-   - New handler reads STRAVA_CLIENT_ID from Key Vault via Managed Identity
-```
-
-**Important**: Do not assume infrastructure is in place. If your feature requires secrets or infrastructure, coordinate with azure-infra first. Do not push code that depends on unavailable infrastructure.
+Coordinate resource, identity and setting changes in `azure-infra` before deploying dependent code. Review the Terraform plan against the target environment. Keep credentials out of Git and documentation. This repository owns payload semantics and schema versions.
 
 ---
 
 ## XII. Developer Workflows
 
-### Local Development Setup
+Use Python 3.13 to match [GitHub Actions](workflows/deploy.yml). See the [local setup](../README.md#local-development) for isolated Azurite storage. Start Azurite separately before `func start`. The local health URL is `http://localhost:7071/api/health`.
 
-```bash
-# One-time setup
-cd health_assistant
-python --version  # Verify Python 3.13
-python -m venv venv
-source venv/bin/activate
-pip install -e ".[dev]"  # Install production + development dependencies
+```sh
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pip install -e ".[dev]"
+python -m pytest tests -v --cov=TrainingAnalyticsPlatform --cov-report=term-missing
+git diff --check
 ```
 
-### Daily Workflow
+Compare coverage with the starting revision. Validate both OpenAPI 3.1 files, local links and Postman JSON. Use the [alignment report](../tests/postman/API_ALIGNMENT.md) for the expected comparison. Check static analysis settings in `pyproject.toml` before claiming any lint or type checks ran.
 
-```bash
-# Terminal 1: Start local Azure Functions + Azurite
-func host start --with-azurite
-# Function App listening on http://localhost:7071
-# Azurite Table Storage on http://localhost:10002
-
-# Terminal 2: Run tests (continuous or on-demand)
-pytest tests/ -v
-# OR with coverage
-pytest --cov=TrainingAnalyticsPlatform --cov-report=html
-
-# Terminal 3: Call endpoints for manual testing
-curl http://localhost:7071/api/health
-
-# Edit code → tests re-run or manually trigger pytest → repeat
-```
-
-### Before Pushing to Production
-
-```bash
-# Full coverage analysis (to ensure no regressions)
-pytest --cov=TrainingAnalyticsPlatform --cov-report=html
-# Open htmlcov/index.html and verify coverage hasn't decreased
-
-# Run linter/type checker if configured
-# (check pyproject.toml for pylint, mypy, ruff configuration)
-
-# Verify documentation is coherent with code changes
-# (see Section I: Documentation Is Sovereign)
-
-# git push origin main → GitHub Actions
-# ✅ GitHub Actions runs full test suite → deploys to production Function App
-```
-
-### Debugging Production Issues
-
-```bash
-# View live logs from production Application Insights
-az monitor app-insights events show \
-  --resource-group "rg-health-assistant-prod" \
-  --app "ai-health-assistant-prod-59o7"
-
-# Or query via Azure Portal:
-# https://portal.azure.com → Application Insights → Search → custom log queries
-```
+The workflow runs on pushes to `main` and manual dispatch. It tests and then deploys via publish profile and Oryx. Pull requests alone do not run it. See [monitoring](../docs/devops/MONITORING.md) for telemetry. Use the shared Application Insights resource linked to the Function App.

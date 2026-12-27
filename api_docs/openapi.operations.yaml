@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Health Assistant API (Operations)
-  version: "4.8.1"
+  version: "4.9.0"
   description: |
     Operational and administrative API for ingestion, configuration, integrations, and plugin assets.
     Complements the semantic GPT-facing specification with platform control-plane and runtime support endpoints.
@@ -60,6 +60,7 @@ paths:
                   effective_date: 2026-01-19
                   source: chatgpt
       security:
+        - FunctionKeyHeader: []
         - FunctionKey: []
       responses:
         '200':
@@ -86,6 +87,7 @@ paths:
             type: string
             default: rob
       security:
+        - FunctionKeyHeader: []
         - FunctionKey: []
       responses:
         '200':
@@ -102,7 +104,9 @@ paths:
     get:
       summary: Get training state time series
       operationId: getTrainingStateHistory
-      description: Computes historical training state projections. Each snapshot reflects training load, recovery, and readiness at that point in time.
+      description: |
+        Return computed training-state snapshots across a bounded period for trend or trajectory analysis.
+        The window includes both endpoints. The 90-day cap applies to `days`. An explicit `since` supplies the start date directly. The window reports elapsed days and count reports daily entries.
       parameters:
         - name: athlete_id
           in: query
@@ -114,13 +118,28 @@ paths:
         - name: days
           in: query
           required: false
-          description: Days to look back (default 90, max 365)
+          description: Days to look back when since/until are not provided (default 45, max 90)
           schema:
             type: integer
             format: int32
-            default: 90
-            maximum: 365
+            default: 45
+            maximum: 90
+        - name: since
+          in: query
+          required: false
+          description: Inclusive start date (YYYY-MM-DD). Overrides the derived start date when provided.
+          schema:
+            type: string
+            format: date
+        - name: until
+          in: query
+          required: false
+          description: Inclusive end date (YYYY-MM-DD). Defaults to today when omitted.
+          schema:
+            type: string
+            format: date
       security:
+        - FunctionKeyHeader: []
         - FunctionKey: []
       responses:
         '200':
@@ -132,12 +151,26 @@ paths:
                 properties:
                   athlete_id:
                     type: string
-                  days:
+                  query_window:
+                    type: object
+                    properties:
+                      start_date:
+                        type: string
+                        format: date
+                      end_date:
+                        type: string
+                        format: date
+                      days:
+                        type: integer
+                  count:
                     type: integer
-                  snapshots:
+                  data_points:
                     type: array
                     items:
-                      $ref: '#/components/schemas/TrainingStateSnapshot'
+                      $ref: '#/components/schemas/TrainingStateDay'
+                  computed_at_utc:
+                    type: string
+                    format: date-time
         '400':
           $ref: '#/components/responses/BadRequest'
         '500':
@@ -169,6 +202,7 @@ paths:
                 value:
                   all_athletes: true
       security:
+        - FunctionKeyHeader: []
         - FunctionKey: []
       responses:
         '200':
@@ -205,6 +239,7 @@ paths:
           schema:
             type: string
       security:
+        - FunctionKeyHeader: []
         - FunctionKey: []
       responses:
         '200':
@@ -273,6 +308,8 @@ paths:
     get:
       summary: Retrieve the Health Assistant logo
       operationId: getLogo
+      security:
+        - FunctionKeyHeader: []
       responses:
         '200':
           description: SVG logo asset
@@ -284,47 +321,39 @@ paths:
     get:
       summary: Retrieve the legacy plugin-manifest artifact
       operationId: getAiPluginManifest
+      security:
+        - FunctionKeyHeader: []
       responses:
         '200':
-          description: Plugin manifest JSON
+          description: Legacy plugin descriptor with runtime URL and contact overrides
           content:
             application/json:
               schema:
                 type: object
+                required: [schema_version, name_for_human, name_for_model, auth, api]
                 properties:
-                  name:
+                  schema_version:
                     type: string
-                    description: Name of the plugin
-                  description:
+                  name_for_human:
                     type: string
-                    description: Description of the plugin
-                  version:
+                  name_for_model:
                     type: string
-                    description: Version of the plugin
-                  endpoints:
-                    type: array
-                    description: List of available endpoints
-                    items:
-                      type: object
-                      properties:
-                        path:
-                          type: string
-                          description: Endpoint path
-                        method:
-                          type: string
-                          description: HTTP method
-                        description:
-                          type: string
-                          description: Description of the endpoint
-                required:
-                  - name
-                  - description
-                  - version
-                  - endpoints
+                  auth:
+                    type: object
+                  api:
+                    type: object
+                    properties:
+                      type:
+                        type: string
+                      url:
+                        type: string
+                        format: uri
   /api/openapi.yaml:
     get:
       summary: Retrieve the OpenAPI specification
       operationId: getOpenApiSpec
+      security:
+        - FunctionKeyHeader: []
       responses:
         '200':
           description: OpenAPI YAML document
@@ -345,6 +374,7 @@ paths:
             type: string
             default: rob
       security:
+        - FunctionKeyHeader: []
         - FunctionKey: []
       responses:
         '200':
@@ -432,8 +462,9 @@ paths:
     post:
       summary: Receive Withings webhook notifications
       operationId: postWithingsWebhook
+      description: Empty verification pings return OK. Notifications use form or query fields. Acknowledgment does not imply ingestion.
       requestBody:
-        required: true
+        required: false
         content:
           application/x-www-form-urlencoded:
             schema:
@@ -456,6 +487,7 @@ paths:
       summary: Trigger manual Withings sync
       operationId: withingsSync
       security:
+        - FunctionKeyHeader: []
         - FunctionKey: []
       requestBody:
         required: false
@@ -488,6 +520,7 @@ paths:
       summary: Get recalculated workout zones (read-only)
       operationId: getWorkoutRecalculated
       security:
+        - FunctionKeyHeader: []
         - FunctionKey: []
       parameters:
         - name: workout_id
@@ -529,6 +562,7 @@ paths:
             schema:
               $ref: '#/components/schemas/ConfigUpdateRequest'
       security:
+        - FunctionKeyHeader: []
         - FunctionKey: []
       responses:
         '200':
@@ -546,6 +580,7 @@ paths:
       summary: Get physiometrics configuration change history
       operationId: getConfigHistory
       security:
+        - FunctionKeyHeader: []
         - FunctionKey: []
       parameters:
         - name: limit
@@ -575,6 +610,7 @@ paths:
             schema:
               $ref: '#/components/schemas/ProcessFitRequest'
       security:
+        - FunctionKeyHeader: []
         - FunctionKey: []
       responses:
         '201':
@@ -602,6 +638,7 @@ paths:
             type: string
             default: rob
       security:
+        - FunctionKeyHeader: []
         - FunctionKey: []
       responses:
         '200':
@@ -623,6 +660,25 @@ paths:
     get:
       summary: OneDrive OAuth callback
       operationId: onedriveCallback
+      description: |
+        Inherits Function authorization. The code query parameter carries the provider's OAuth code.
+        A standard browser redirect cannot supply the separate Function header. See the deployment guide.
+      security:
+        - FunctionKeyHeader: []
+      parameters:
+        - name: code
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: state
+          in: query
+          schema:
+            type: string
+        - name: athlete_id
+          in: query
+          schema:
+            type: string
       responses:
         '200':
           description: Authorization success
@@ -643,6 +699,7 @@ paths:
       summary: Sync OneDrive folder and ingest FIT files
       operationId: onedriveSync
       security:
+        - FunctionKeyHeader: []
         - FunctionKey: []
       requestBody:
         required: false
@@ -714,6 +771,7 @@ paths:
       summary: Reset OneDrive delta cursor state
       operationId: onedriveSyncReset
       security:
+        - FunctionKeyHeader: []
         - FunctionKey: []
       requestBody:
         required: false
@@ -767,6 +825,7 @@ paths:
       summary: Sync Garmin Connect activities and ingest FIT files
       operationId: garminSync
       security:
+        - FunctionKeyHeader: []
         - FunctionKey: []
       requestBody:
         required: false
@@ -872,6 +931,7 @@ paths:
         as fallback when Withings body composition data is unavailable.
         Requires INTERVALS_API_KEY (stored in Key Vault) and INTERVALS_ATHLETE_ID.
       security:
+        - FunctionKeyHeader: []
         - FunctionKey: []
       requestBody:
         required: false
@@ -1016,6 +1076,7 @@ paths:
         Each fetched day is archived to the external-sources container.
         All errors (recoverable and fatal) are returned in unified `errors` array with `recoverable` flag.
       security:
+        - FunctionKeyHeader: []
         - FunctionKey: []
       requestBody:
         required: false
@@ -1812,7 +1873,7 @@ components:
       additionalProperties: true
     TrainingStateSnapshot:
       type: object
-      description: Daily training state snapshot computed from workouts and physiometrics. All metrics are derived and idempotent; safe to recompute any time.
+      description: Current projection from workouts and physiometrics. Composite and provider readiness are independent.
       properties:
         athlete_id:
           type: string
@@ -1820,7 +1881,7 @@ components:
         effective_date:
           type: string
           format: date
-          description: Effective date (YYYY-MM-DD) in athlete local timezone
+          description: UTC date for the current projection
         cts_rolling_7d:
           type: number
           description: Chronic training stress (7 days)
@@ -1831,50 +1892,135 @@ components:
           minimum: 0
         ats_rolling:
           type: number
-          description: Acute training stress (7 days)
+          description: Same short-term average as cts_rolling_7d
           minimum: 0
         fatigue_index:
-          type: number
-          description: Fatigue index (ATS / CTS; higher = more fatigued)
+          type: [number, 'null']
+          description: Seven-day load divided by 28-day load, null when the denominator is zero.
         readiness_score:
-          type: number
-          description: Composite readiness (HRV + load + HR)
+          type: [number, 'null']
+          description: Composite readiness from HRV and fatigue load (0-100); null when data absent
           minimum: 0
           maximum: 100
         garmin_readiness_score:
-          type: number
-          description: Garmin native readiness score
+          type: [number, 'null']
+          description: Garmin native readiness score (passthrough)
+          minimum: 0
+          maximum: 100
+        garmin_training_status:
+          type: [string, 'null']
+          description: Garmin training status label (e.g., PRODUCTIVE, MAINTAINING, OVERREACHING, RECOVERY)
+        garmin_training_load:
+          type: [number, 'null']
+          description: Garmin 7-day cumulative training load (distinct from our CTS)
+          minimum: 0
+        garmin_recovery_time_hours:
+          type: [number, 'null']
+          description: Garmin estimated recovery time in hours (converted from minutes)
+          minimum: 0
+        garmin_load_focus_low_aerobic_pct:
+          type: [number, 'null']
+          description: Percentage of Load Focus in low aerobic zone (0-100)
+          minimum: 0
+          maximum: 100
+        garmin_load_focus_high_aerobic_pct:
+          type: [number, 'null']
+          description: Percentage of Load Focus in high aerobic zone (0-100)
+          minimum: 0
+          maximum: 100
+        garmin_load_focus_anaerobic_pct:
+          type: [number, 'null']
+          description: Percentage of Load Focus in anaerobic zone (0-100)
           minimum: 0
           maximum: 100
         mood:
-          type: integer
+          type: [integer, 'null']
           description: User-reported mood (1-5)
           minimum: 1
           maximum: 5
         soreness:
-          type: integer
+          type: [integer, 'null']
           description: User-reported soreness (1-5)
           minimum: 1
           maximum: 5
         pred_recovery_days:
-          type: integer
+          type: [integer, 'null']
           description: Predicted days to full recovery
           minimum: 0
         data_sources:
           type: string
-          description: "CSV of sources: workouts,physiometrics,garmin"
-          default: ""
+          description: Comma-separated input domains used by the projection
         canonical_version:
           type: string
           description: Schema version of this snapshot
-          default: "3.0.0"
-        last_updated_utc:
+          default: "5.1.0"
+        computed_at_utc:
           type: string
           format: date-time
           description: When snapshot was computed
       required:
         - athlete_id
         - effective_date
+    TrainingStateDay:
+      type: object
+      description: One daily projection. Athlete ID and computation timestamp belong to the history envelope.
+      properties:
+        effective_date:
+          type: string
+          format: date
+          description: Calendar date within the inclusive query window
+        cts_rolling_7d:
+          type: number
+          description: Chronic training stress (7 days)
+          minimum: 0
+        cts_rolling_28d:
+          type: number
+          description: Chronic training stress (28 days)
+          minimum: 0
+        ats_rolling:
+          type: number
+          description: Same short-term average as cts_rolling_7d
+          minimum: 0
+        fatigue_index:
+          type: [number, 'null']
+          description: Seven-day load divided by 28-day load, null when the denominator is zero.
+        readiness_score:
+          type: [number, 'null']
+          description: Composite readiness from HRV and fatigue load (0-100); null when data absent
+          minimum: 0
+          maximum: 100
+        garmin_readiness_score:
+          type: [number, 'null']
+          description: Garmin native readiness score (passthrough)
+          minimum: 0
+          maximum: 100
+        garmin_training_status:
+          type: [string, 'null']
+          description: Garmin training status label (e.g., PRODUCTIVE, MAINTAINING, OVERREACHING, RECOVERY)
+        garmin_training_load:
+          type: [number, 'null']
+          description: Garmin 7-day cumulative training load (distinct from our CTS)
+          minimum: 0
+        garmin_recovery_time_hours:
+          type: [number, 'null']
+          description: Garmin estimated recovery time in hours (converted from minutes)
+          minimum: 0
+        garmin_load_focus_low_aerobic_pct:
+          type: [number, 'null']
+          description: Percentage of Load Focus in low aerobic zone (0-100)
+          minimum: 0
+          maximum: 100
+        garmin_load_focus_high_aerobic_pct:
+          type: [number, 'null']
+          description: Percentage of Load Focus in high aerobic zone (0-100)
+          minimum: 0
+          maximum: 100
+        garmin_load_focus_anaerobic_pct:
+          type: [number, 'null']
+          description: Percentage of Load Focus in anaerobic zone (0-100)
+          minimum: 0
+          maximum: 100
+      required: [effective_date]
     UpdatePhysiometricRequest:
       type: object
       required:
@@ -2365,6 +2511,11 @@ components:
             type: object
             additionalProperties: true
   securitySchemes:
+    FunctionKeyHeader:
+      type: apiKey
+      in: header
+      name: x-functions-key
+      description: Function credential for direct operator requests. Keep it separate from OAuth authorization codes.
     FunctionKey:
       type: apiKey
       in: query

@@ -428,14 +428,6 @@ Tests for `/api/health` endpoint
 - Returns 200 status code
 - Returns JSON response
 
-**41. TestReloadConfigEndpoint** (3 tests)
-
-Tests for `/api/config/reload` endpoint
-
-- Successfully reloads configuration from file
-- Handles file not found errors
-- Handles JSON parsing errors
-
 **42. TestUpdateConfigEndpoint** (4 tests)
 
 Tests for `/api/config/update` endpoint (POST)

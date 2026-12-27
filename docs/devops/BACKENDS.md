@@ -67,7 +67,7 @@ Generate an authorization URL:
 curl "https://<FUNCTION_APP>.azurewebsites.net/api/onedrive/authorize?athlete_id=rob&code=<FUNCTION_KEY>"
 ```
 
-Open the returned `authorization_url` in a browser and sign in. The user grants delegated scopes during this consent step (no pre-grant required in Terraform). On success, the callback stores refresh tokens in `OneDriveTokens`.
+The returned `authorization_url` starts delegated consent. Before relying on a new authorization, check the callback access path below. Successful code exchange stores the refresh token in `OneDriveTokens`.
 
 #### 4. Run Sync
 
@@ -115,7 +115,7 @@ Generates an OAuth authorization URL for a specific athlete.
 
 #### GET /api/onedrive/callback
 
-OAuth callback endpoint (called by Microsoft after authorization).
+Microsoft redirects the browser here with an OAuth `code`. The route inherits Function authorization. A normal browser redirect cannot supply the separate `x-functions-key` header. This can prevent the handler from running on a protected host. Verify the deployed flow before reauthorization. Never put a Function key in the redirect URL or replace the provider code.
 
 **Query Parameters:**
 
@@ -244,29 +244,7 @@ curl -X POST "https://<FUNCTION_APP>.azurewebsites.net/api/onedrive/sync/reset?c
 
 ### Withings Overview
 
-The Withings backend provides automatic synchronization of body composition and weight measurements from Withings smart scales and devices.
-
-**Data Flow:**
-
-```text
-Withings Scale/Device
-    ↓
-Withings Cloud API
-    ↓
-OAuth 2.0 Authorization
-    ↓
-Webhook Notifications (on new measurement)
-    ↓
-Azure Function Endpoint (/api/withings/webhook)
-    ↓
-Azure Queue (withings-webhooks)
-    ↓
-Background Processor
-    ↓
-Fetch Measurements (Withings API)
-    ↓
-Azure Table Storage (Physiometrics)
-```
+The OAuth callback stores tokens and attempts a subscription. Check the response body for subscription warnings. Fetch measurements through authenticated `POST /api/withings/sync`. The service uses the last processed end date when available and falls back to the requested lookback. Check the sync result and the dates of stored measurements to verify freshness.
 
 ### Supported Measurements
 
@@ -318,7 +296,7 @@ Each athlete must authorize access to their Withings data:
 
 3. **Automatic Token Storage:**
    - OAuth tokens stored in `WithingsTokens` table
-   - Webhook subscription automatically created
+   - Subscription attempted. Check for a warning even on HTTP 200.
    - Access tokens auto-refresh when expired
 
 ### Withings API Endpoints
@@ -355,35 +333,14 @@ OAuth callback endpoint (called by Withings after authorization).
 
 1. Exchanges code for access/refresh tokens
 2. Stores tokens in `WithingsTokens` table
-3. Subscribes to webhook notifications
+3. Attempts to subscribe to webhook notifications
 4. Returns success HTML page
 
-#### POST /api/withings/webhook
+#### GET and POST /api/withings/webhook
 
-Webhook endpoint for Withings notification callbacks.
+The anonymous route passes query or form fields to `WithingsWellnessService.process_webhook`. An empty verification ping returns 200. Partial notifications return 400. Complete non-weight notifications are ignored and weight notifications are logged and acknowledged.
 
-**Request Body:**
-
-```json
-{
-  "userid": "12345678",
-  "appli": 1,
-  "startdate": 1642000000,
-  "enddate": 1642003600
-}
-```
-
-**Processing:**
-
-1. Validates request signature (optional)
-2. Queues webhook data for async processing
-3. Returns 200 OK immediately
-
-**Background Processing:**
-
-1. Retrieves access token (refreshes if expired)
-2. Fetches measurements from Withings API
-3. Stores in `Physiometrics` table with `data_source="withings"`
+The active handler does not dispatch to the standalone webhook processor, enqueue a job or ingest a measurement. Do not use a successful acknowledgment as evidence of a sync.
 
 ### Data Storage
 
@@ -416,7 +373,7 @@ Measurements are stored in the `Physiometrics` table with the following schema:
 | File | Purpose |
 | --- | --- |
 | [withings_client.py](../../TrainingAnalyticsPlatform/integrations/withings_client.py) | OAuth client, API methods, measurement parsing |
-| [withings_webhook_processor.py](../../TrainingAnalyticsPlatform/integrations/withings_webhook_processor.py) | Async webhook processing logic |
+| [withings_webhook_processor.py](../../TrainingAnalyticsPlatform/integrations/withings_webhook_processor.py) | Standalone processor outside the active HTTP path |
 | [wellness_sync.py](../../TrainingAnalyticsPlatform/handlers/wellness_sync.py) | Canonical Withings OAuth and webhook implementation ownership |
 | [wellness_sync.py](../../TrainingAnalyticsPlatform/handlers/wellness_sync.py) | Canonical Withings webhook and sync orchestration implementation |
 | [function_app.py](../../function_app.py) | HTTP endpoints (authorize, callback, webhook) |
@@ -450,7 +407,7 @@ tokens = storage.oauth_tokens.get_withings_tokens(athlete_id="rob")
 
 **Automatic Subscription:**
 
-- Created during OAuth callback
+- Requested during OAuth callback
 - Notifies on weight/body composition measurements
 - `appli=1` for weight-related data
 
@@ -501,7 +458,6 @@ tokens = storage.oauth_tokens.get_withings_tokens(athlete_id="rob")
 
 **Retry Logic:**
 
-- Failed webhook processing automatically retries (Azure Queue default)
 - Token refresh failures logged with full context
 - API timeouts set to 30 seconds
 
@@ -516,10 +472,9 @@ tokens = storage.oauth_tokens.get_withings_tokens(athlete_id="rob")
    - Automatic expiration handling
    - Secure refresh token rotation
 
-3. **Webhook Signature (Optional):**
-   - Withings provides signature validation
-   - Currently not implemented (internal network)
-   - Add for production if exposed publicly
+3. **Webhook trust**
+
+   The anonymous handler does not verify a signature. Treat notification fields as untrusted. Use the authenticated sync path to retrieve provider measurements.
 
 ### Monitoring & Diagnostics
 
@@ -713,7 +668,7 @@ Successful responses include `count`, `records_fetched`, `records_processed`, `r
 | [wellness_sync.py](../../TrainingAnalyticsPlatform/handlers/wellness_sync.py) | Canonical Garmin physiometrics sync implementation and endpoint ownership |
 | [garmin_activity_index_storage.py](../../TrainingAnalyticsPlatform/storage/garmin_activity_index_storage.py) | Garmin list-payload index storage CRUD + lookback query helpers |
 | [oauth_token_storage.py](../../TrainingAnalyticsPlatform/storage/oauth_token_storage.py) | Garmin token persistence and restore state |
-| [function_app.py](../../function_app.py) | HTTP sync endpoint + daily timer trigger |
+| [function_app.py](../../function_app.py) | HTTP sync endpoint |
 | [table_storage.py](../../TrainingAnalyticsPlatform/storage/table_storage.py) | Ingestion state tracking |
 
 ### Garmin Credential Management

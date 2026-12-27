@@ -1,6 +1,6 @@
 # Health Assistant MCP Documentation Architecture
 
-Version: 2.0.0
+Version: 2.0.1
 
 This document defines documentation authority boundaries for the Workout Intelligence Agent's MCP-facing behavior, semantics, and tool catalog.
 
@@ -30,11 +30,9 @@ Apply each source within its stated subject. The Control Layer Instructions gove
 - Interpretation question (how to reason about training semantics): use `SEMANTIC_LAYER_API.md` and the Control Layer Instructions.
 - Memory persistence question (what should be stored vs computed): use `AGENT_MEMORY.md`.
 
-## Knowledge Base Constraints
+## Plugin references
 
-- The ChatGPT knowledge base is a flat uploaded document set.
-- Repo-relative links are not reliable at runtime.
-- Reference companion docs by uploaded file name.
+Use `WIA_REFERENCE_GUIDE.md` in the plugin’s bundled `references/` for document ownership. The control instructions govern behavior and the connected Health Assistant (Entra) catalog defines callable tools. Repository edits reach the bundle only when published.
 
 ## Non-Goals For Markdown Guides
 

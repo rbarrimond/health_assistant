@@ -2,14 +2,14 @@
 
 Azure Function App that parses FIT workout files from multiple sources (OneDrive Personal, Garmin Connect, direct upload), integrates body metrics from Withings, and provides a comprehensive Semantic API for training intelligence powered by ChatGPT.
 
-**Status**: ✅ Production Ready - Semantic API, ingestion automation, and agent memory system
+The [Workout Intelligence Agent](docs/gpt/INSTRUCTIONS.md) uses the **Health Assistant (Entra)** connector. Azure API Management hosts the MCP server. This repository implements the Azure Functions REST backend, source integrations and training analytics.
 
 ## Quick Navigation
 
 | Role | Start Here |
 | --- | --- |
 | **First time?** | [Architecture Overview](#architecture) below |
-| **Deploying?** | [DEPLOYMENT.md](./docs/devops/DEPLOYMENT.md) (30 min) |
+| **Deploying?** | [DEPLOYMENT.md](./docs/devops/DEPLOYMENT.md) |
 | **Setting up dashboards?** | [MONITORING.md](./docs/devops/MONITORING.md) → Power BI section |
 | **Building integrations?** | [SEMANTIC_LAYER_API.md](./docs/gpt/SEMANTIC_LAYER_API.md) |
 | **Agent memory system?** | [AGENT_MEMORY.md](./docs/gpt/AGENT_MEMORY.md) |
@@ -24,11 +24,11 @@ Azure Function App that parses FIT workout files from multiple sources (OneDrive
 Data Sources
 ├── OneDrive Personal (/Apps/HealthFit) - FIT files via OAuth + Microsoft Graph
 ├── Garmin Connect - FIT activity sync + physiometrics sync
-├── Withings - Body metrics via OAuth webhook
+├── Withings - Body metrics via authorized sync
 ├── Intervals.icu - Physiometrics and training-state sync via API
 └── Direct Upload - Manual FIT file ingestion
     ↓
-Azure Functions App (HTTP + timer endpoints)
+Azure Functions App (HTTP, timer and queue triggers)
     ├── FIT Ingestion Layer
    │   ├── FIT Parser (fitdecode library)
     │   ├── Metric Computation (TSS, IF, NP, EF)
@@ -55,7 +55,7 @@ Azure Functions App (HTTP + timer endpoints)
         └── AgentMemoryHandler
     ↓
 Azure Table Storage (domain + operational tables)
-    ├── Workouts / WorkoutLaps (workout sessions and lap detail)
+    ├── Workouts (queryable subset, with metadata and laps in Blob Storage)
     ├── WeeklyRollups (aggregated training summaries)
     ├── IngestionState / SourceIngestionState (idempotency + source tracking)
     ├── Physiometrics (body composition and wellness snapshots)
@@ -80,7 +80,7 @@ Semantic Layer API (read + operations surfaces)
         └── /api/health (health check)
     ↓
 Read Interfaces
-├── ChatGPT Workout Intelligence Agent (primary interface)
+├── Workout Intelligence Agent via Entra OAuth and APIM MCP
 ├── Power BI Dashboards (training analytics visualization)
 └── Application Insights (system monitoring & telemetry)
 ```
@@ -92,7 +92,7 @@ Read Interfaces
   - Weekly timer triggers for Garmin activity sync and Garmin physiometrics sync
   - Weekly timer trigger for Intervals.icu physiometrics sync
   - Queue triggers for deferred retry and async ingestion workflows
-  - Withings webhook for real-time body metrics
+  - Withings sync for body metrics and a separate notification endpoint
   - HTTP endpoint for manual FIT file uploads
   - Daily backup export to Azure Blob Storage
   - Weekly timer trigger for persisted rollup computation
@@ -119,16 +119,13 @@ Read Interfaces
   - Semantic API endpoints optimized for LLM consumption
   - Summary-first approach (full time-series on demand)
   - Built-in query protections (max results, date ranges)
-  - Agent context loader for GPT conversation initialization
+  - Agent context on the first request needing live athlete data
 
 ## Configuration
 
 ### Required Environment Variables
 
-**Azure Storage** (one of the following):
-
-- `AzureWebJobsStorage`: Full connection string to Azure Storage account (standard approach)
-- `AZURE_STORAGE_ACCOUNT_URL`: Direct storage account URL (alternative, uses DefaultAzureCredential)
+For local Functions and Azurite set `AzureWebJobsStorage` to `UseDevelopmentStorage=true`. The application can use separate connection strings or a managed identity. See [storage configuration and precedence](docs/devops/DEPLOYMENT.md#infrastructure-and-storage).
 
 **Azure Functions Runtime**:
 
@@ -185,7 +182,7 @@ Read Interfaces
 
 Planning-context note:
 
-- `GET /api/planning/context` always attempts OneDrive incremental pre-sync so latest OneDrive deltas are applied before semantic reads.
+- `GET /api/planning/context` attempts incremental OneDrive sync before every planning read. Check returned dates because the response can succeed with stale data.
 - `ONEDRIVE_SYNC_TIMER_SCHEDULE` remains a safety net and does not replace request-time OneDrive planning hydration.
 
 **API Documentation** (source contract and legacy manifest artifacts):
@@ -321,7 +318,7 @@ health_assistant/
 **Withings Health Platform**:
 
 - OAuth 2.0 integration with refresh token management
-- Webhook-based real-time body metric ingestion
+- Checkpoint-based measurement fetch through `POST /api/withings/sync`
 - Metrics: Weight, body fat %, muscle mass, bone mass, hydration
 - Time-series tracking with Azure Table Storage
 - CRUD endpoints for physiometrics data
@@ -363,70 +360,28 @@ health_assistant/
 **GPT Integration**:
 
 - Primary context endpoint: `GET /api/agent/context`
-- Loads preferences + active observations at conversation start
-- Enables GPT to maintain long-term training awareness
+- Loads non-archived preferences and observations on the first request that needs athlete context. Resolved records can be present.
+- Requires explicit user confirmation in the agent before any preference or observation change
 - Separates ephemeral conversation from persistent facts
 
-### 📈 Semantic Layer API (Read + Operations Endpoints)
+### HTTP and MCP contracts
 
-**Agent Memory** (6 endpoints):
+[Both OpenAPI documents](api_docs/README.md) cover 41 HTTP operations on 38 paths. The semantic spec supplies 18 MCP tools plus a health diagnostic. The operations spec covers direct administration, provider integration, manual ingestion, queue status and the legacy assets. Both specs include health and two training-state reads.
 
-- `GET /api/agent/context` - Combined context (preferences + observations)
-- `GET /api/agent/preferences` - User training preferences
-- `POST /api/agent/preferences` - Update preferences
-- `GET /api/agent/observations` - List observations (filterable by status)
-- `POST /api/agent/observations` - Add new observation
-- `PATCH /api/agent/observations/{id}` - Update observation status
+### Scheduled work
 
-**Planning & Analysis** (9 endpoints):
+The [Function bindings](function_app.py) define the following defaults in UTC. Environment settings can override the four source timers.
 
-- `GET /api/planning/context` - **Primary planning endpoint** (recent workouts, rollups, flags)
-- `GET /api/workouts` - Query workouts (filters: date, sport, limit)
-- `GET /api/workouts/{id}` - Full workout detail
-- `GET /api/workouts/{id}/laps/{lap_index}` - Lap detail with records
-- `GET /api/workouts/{id}/recalculated` - Recalculate with current config
-- `GET /api/rollups/weekly` - Weekly aggregated summaries
-- `GET /api/analysis/zones` - Time-in-zone distribution
-- `GET /api/analysis/efficiency` - Efficiency trends & decoupling
-- `GET /api/health` - System health check
+| Job | Default schedule | Override |
+| --- | --- | --- |
+| OneDrive workouts | Monday 00:00 | `ONEDRIVE_SYNC_TIMER_SCHEDULE` |
+| Intervals.icu | Monday 02:00 | `INTERVALS_SYNC_TIMER_SCHEDULE` |
+| Garmin activities | Monday 03:00 | `GARMIN_SYNC_TIMER_SCHEDULE` |
+| Garmin physiometrics | Monday 03:30 | `GARMIN_PHYSIOMETRICS_SYNC_TIMER_SCHEDULE` |
+| Weekly rollups | Monday 05:00 | Fixed binding |
+| Backup export | Daily 02:00 | Fixed binding |
 
-**Physiometrics** (3 endpoints):
-
-- `GET /api/physiometrics/current` - Current body metrics
-- `GET /api/physiometrics/history` - Time-series body metrics
-- `POST /api/physiometrics/update` - Manual metric updates
-
-**Configuration** (3 endpoints):
-
-- `POST /api/config/update` - Update athlete metrics (stored in Table Storage)
-- `GET /api/config/history` - Configuration audit trail
-
-**Backend Integration** (10 endpoints):
-
-- `POST /api/process_fit` - Direct FIT file upload (admin)
-- `GET /api/onedrive/authorize` - OneDrive OAuth flow (admin)
-- `GET /api/onedrive/callback` - OAuth callback handler
-- `POST /api/onedrive/sync` - Manual sync trigger (admin)
-- `GET /api/withings/authorize` - Withings OAuth flow (admin)
-- `GET /api/withings/callback` - Withings OAuth callback
-- `POST /api/withings/webhook` - Withings webhook receiver
-- `POST /api/garmin/sync` - Manual sync trigger (admin)
-- `POST /api/garmin/physiometrics/sync` - Manual Garmin physiometrics sync (admin)
-- `POST /api/intervals/sync` - Manual Intervals.icu physiometrics sync (admin)
-
-**Legacy plugin-manifest artifacts** (3 endpoints):
-
-- `GET /api/.well-known/ai-plugin.json` - Plugin manifest
-- `GET /api/openapi.yaml` - OpenAPI specification
-- `GET /api/logo.svg` - Plugin logo
-
-**Timer Triggers** (external safety-net + internal maintenance):
-
-- Weekly safety-net OneDrive sync (schedule configurable via `ONEDRIVE_SYNC_TIMER_SCHEDULE`)
-- Weekly safety-net Garmin sync (schedule configurable via `GARMIN_SYNC_TIMER_SCHEDULE`)
-- Weekly safety-net Garmin physiometrics sync (schedule configurable via `GARMIN_PHYSIOMETRICS_SYNC_TIMER_SCHEDULE`)
-- Weekly safety-net Intervals sync (schedule configurable via `INTERVALS_SYNC_TIMER_SCHEDULE`)
-- Daily backup export to Blob Storage (2 AM UTC)
+Two queue triggers consume asynchronous ingestion and deferred retries. Defaults are `async-ingestion` and `rate-limit-deferrals`. Check `ONEDRIVE_ASYNC_QUEUE_NAME` and `DEFERRED_RETRY_QUEUE_NAME` against infrastructure settings.
 
 ### 🎯 API Design Principles
 
@@ -441,7 +396,7 @@ health_assistant/
 - Max workout results: 200 per query
 - Max date lookback: 365 days
 - Max weekly rollups: 52 weeks
-- Athlete ID required for all queries (Phase 1: defaults to "rob")
+- Many handlers default to `rob`. Supply required inputs from the live tool schema. A default athlete ID is not an authorization check.
 
 **Query Optimization**:
 
@@ -453,9 +408,9 @@ health_assistant/
 
 **Comprehensive Test Suite** (maintained via pytest and CI):
 
-- **Unit Tests**: 290+ tests covering core logic
+- **Unit Tests**: Run `python -m pytest tests --collect-only -q` for the current inventory
 - **Integration Tests**: Real FIT file parsing with actual workout data
-- **Handler Tests**: Complete coverage of HTTP handler logic
+- **Handler Tests**: HTTP behavior and error mapping
 - **Endpoint Tests**: Azure Functions integration tests
 - **Test Execution**: ~1-2 seconds total runtime
 - **Code Coverage**: High coverage across all core modules
@@ -473,65 +428,19 @@ health_assistant/
 - Frozen time testing for temporal logic
 - Parametrized tests for edge cases
 
-### 📊 Data Storage
+### Storage and authentication
 
-**Azure Table Storage** (6 tables):
+The [storage layer](TrainingAnalyticsPlatform/storage/storage_infrastructure.py) manages 15 Azure tables. [Terraform provisions seven of them](docs/devops/DEPLOYMENT.md#infrastructure-and-storage). `Workouts` holds a queryable subset. The `workouts` Blob container holds `{workout_id}/metadata.json`, `canonical.parquet` and lap artifacts. See the [ingestion contract](docs/devops/data_architecture/INGESTION_SCHEMA.md) for versions and payloads. The training-state routes compute their results on demand.
 
-1. **Workouts**: Immutable workout records (100+ fields)
-2. **WeeklyRollups**: Aggregated training summaries
-3. **IngestionState**: Idempotency tracking + file hashes
-4. **Physiometrics**: Time-series body composition data
-5. **AgentPreferences**: User training preferences
-6. **AgentObservations**: Training insights & patterns
-
-**Key Design Features**:
-
-- Composite partition/row keys for efficient queries
-- Embedded zone definitions (immutability for historical accuracy)
-- Hash-based deduplication
-- Audit trails for configuration changes
-
-### 🔒 Security & Authentication
-
-**Azure Functions Auth Levels**:
-
-- `FUNCTION`: Requires function key (admin endpoints)
-- `ANONYMOUS`: Public read endpoints (health, agent context, workouts)
-
-**OAuth 2.0 Integrations**:
-
-- OneDrive: Delegated auth with refresh tokens
-- Withings: OAuth 2.0 with webhook signature validation
-
-**Managed Identity Support**:
-
-- Azure Storage access via DefaultAzureCredential
-- Key Vault integration (optional)
-
-### 📱 ChatGPT Integration
-
-**Workout Intelligence Agent**:
-
-- Health Assistant MCP Server plugin
-- Primary context loader at conversation start
-- Summary-first responses with data citations
-- Tradeoff analysis and uncertainty communication
-- Long-term memory via Agent Memory System
-
-**MCP Configuration**:
-
-- APIM-hosted MCP server
-- Microsoft Entra OAuth bearer authentication
-- Tool catalog generated from the source REST OpenAPI contract
-- APIM policy for allowlisting, rate limits, and backend credential isolation
+At the Function host, `GET /api/health`, `GET /api/withings/callback` and `GET` or `POST /api/withings/webhook` allow anonymous access. All other HTTP operations require Function authorization, including memory reads and the OneDrive callback. The MCP client authenticates to APIM with Microsoft Entra OAuth. APIM supplies the backend Function key. See [gateway policy and limitations](docs/devops/MCP_GATEWAY_DESIGN.md).
 
 ## Local Development
 
 ### Prerequisites
 
-- Python 3.8+ (3.10+ recommended)
+- Python 3.13 to match CI
 - Azure Functions Core Tools v4
-- Azure Storage Account (local development)
+- Azurite for isolated development storage
 - Azure Storage Explorer (optional, for debugging)
 
 ### Setup Steps
@@ -587,7 +496,7 @@ health_assistant/
    # Edit config/physiometrics.json with your athlete metrics
    ```
 
-6. **Start the Functions host**:
+6. **Start Azurite in a separate terminal, then start the Functions host**
 
    ```bash
    func start
@@ -619,7 +528,7 @@ health_assistant/
 # Test with pre-generated payload
 curl -X POST http://localhost:7071/api/process_fit \
   -H "Content-Type: application/json" \
-  -d @tests/data/test_payload_2026-01-12-183000-Indoor\ Cycling-RunGap.json
+  -d @tests/data/test_payload_example.json
 ```
 
 **Using Postman**:
@@ -723,121 +632,15 @@ Application Insights telemetry is automatically sent when the connection string 
 
 - Ensure all dev dependencies are installed: `pip install -e ".[dev]"`
 - Clear pytest cache: `pytest --cache-clear`
-- Check Python version: `python --version` (requires 3.8+)
+- Check Python version: `python --version` (CI uses 3.13)
 
 ## Deployment
 
-### Azure Deployment
-
-**Quick deployment** (requires Azure CLI and Functions Core Tools):
-
-```bash
-# Login to Azure
-az login
-
-# Deploy to existing Function App
-func azure functionapp publish <FUNCTION_APP_NAME>
-```
-
-**Complete deployment guide**: See [docs/DEPLOYMENT.md](./docs/devops/DEPLOYMENT.md) for:
-
-- Azure resource provisioning
-- Function App configuration
-- Application settings
-- OneDrive OAuth setup
-- Withings integration
-- Custom domain configuration
-- CI/CD with GitHub Actions
-
-### Infrastructure as Code
-
-Terraform modules are available in the companion repository:
-
-**Repository**: [rbarrimond/azure-infra](https://github.com/rbarrimond/azure-infra)
-
-**Modules**:
-
-- `modules/health-assistant/` - Function App, Storage Account, Application Insights
-- `modules/core/` - Shared infrastructure (Key Vault, Log Analytics)
-
-See [azure-infra/HEALTH_ASSISTANT_DEPLOYMENT.md](../azure-infra/HEALTH_ASSISTANT_DEPLOYMENT.md) for infrastructure deployment.
-
-### Environment-Specific Configuration
-
-**Development**:
-
-```bash
-func azure functionapp publish health-assistant-dev
-```
-
-**Production**:
-
-```bash
-func azure functionapp publish health-assistant-prod
-```
-
-Use Azure Function App Settings or Terraform variables for environment-specific configuration.
-
-### Post-Deployment Verification
-
-1. **Health check**:
-
-   ```bash
-   curl https://<your-function-app>.azurewebsites.net/api/health
-   ```
-
-2. **Test FIT upload**:
-
-   ```bash
-   curl -X POST https://<your-function-app>.azurewebsites.net/api/process_fit?code=<function_key> \
-     -H "Content-Type: application/json" \
-     -d @tests/data/test_payload_example.json
-   ```
-
-3. **Verify OneDrive sync**:
-
-- Navigate to: `https://<your-function-app>.azurewebsites.net/api/onedrive/authorize?code=<function_key>`
-- Complete OAuth flow
-- Check Application Insights for sync logs
-
-1. **Monitor with Application Insights**:
-
-- Check Function execution logs
-- View telemetry in Azure Portal
-- Set up alerts for failures
+[GitHub Actions](.github/workflows/deploy.yml) runs tests on a push to `main` or manual dispatch, then publishes the app using a publish profile and remote Oryx build. The [deployment guide](docs/devops/DEPLOYMENT.md) covers prerequisites, release boundaries, verification and rollback. Infrastructure and the MCP catalog are managed in [azure-infra](https://github.com/rbarrimond/azure-infra).
 
 ## Integration with OneDrive Personal
 
-**Complete setup guide**: See [docs/BACKENDS.md](./docs/devops/BACKENDS.md#onedrive-personal-integration)
-
-### OAuth Flow
-
-1. **Authorize OneDrive access**:
-
-   ```bash
-   curl https://<your-function-app>.azurewebsites.net/api/onedrive/authorize?code=<function_key>&athlete_id=rob
-   ```
-
-2. **Complete browser sign-in**:
-
-- You'll be redirected to Microsoft login
-- Grant permissions to access OneDrive files
-- Redirect back to callback endpoint
-- Refresh token persisted in Table Storage
-
-1. **Automatic sync**:
-
-- Timer trigger runs hourly
-- Syncs `/Apps/HealthFit` folder by default
-- Processes new .fit files automatically
-
-1. **Manual sync** (optional):
-
-   ```bash
-   curl -X POST https://<your-function-app>.azurewebsites.net/api/onedrive/sync?code=<function_key> \
-     -H "Content-Type: application/json" \
-     -d '{"athlete_id": "rob", "async": false}'
-   ```
+See [OneDrive setup](docs/devops/BACKENDS.md#healthfit-onedrive-integration). The consent flow uses delegated OAuth. The callback inherits Function authentication and needs separate verification before fresh authorization. Keep the Function credential distinct from the OAuth authorization code.
 
 ### Sync Behavior
 
@@ -856,7 +659,7 @@ Use Azure Function App Settings or Terraform variables for environment-specific 
 1. **Authorize Withings access**:
 
    ```bash
-   curl https://<your-function-app>.azurewebsites.net/api/withings/authorize?code=<function_key>&athlete_id=rob
+   curl -H "x-functions-key: $FUNCTION_KEY" "https://$FUNCTION_APP.azurewebsites.net/api/withings/authorize?athlete_id=rob"
    ```
 
 2. **Complete browser authorization**:
@@ -866,11 +669,7 @@ Use Azure Function App Settings or Terraform variables for environment-specific 
 - Redirect back to callback endpoint
 - Refresh token persisted in Table Storage
 
-1. **Configure webhook**:
-
-- Withings sends real-time updates to: `/api/withings/webhook`
-- Automatic body metric ingestion (weight, body fat %, muscle mass, etc.)
-- Time-series storage in `Physiometrics` table
+3. **Fetch measurements** with authenticated `POST /api/withings/sync`. Check the returned sync result and `Physiometrics` dates. The callback attempts a webhook subscription. The notification handler acknowledges messages without fetching or queueing measurements.
 
 ### Supported Metrics
 
@@ -883,42 +682,12 @@ Use Azure Function App Settings or Terraform variables for environment-specific 
 
 ## Integration with ChatGPT
 
-**Complete guide**: See [docs/gpt/GPT_ACTIONS_GUIDE.md](./docs/gpt/GPT_ACTIONS_GUIDE.md)
+The [tool guide](docs/gpt/GPT_ACTIONS_GUIDE.md) describes how the Workout Intelligence Agent uses Health Assistant (Entra). The [gateway guide](docs/devops/MCP_GATEWAY_DESIGN.md) covers the APIM URL and OAuth setup. Do not import the backend REST spec as a ChatGPT Action.
 
-### MCP Plugin Configuration
-
-1. **Create the Workout Intelligence Agent** in ChatGPT:
-
-- Go to: <https://chat.openai.com/gpts/editor>
-- Configure name: "Workout Intelligence Agent"
-- Add instructions (see [INSTRUCTIONS.md](./docs/gpt/INSTRUCTIONS.md))
-
-2. **Configure the MCP server**:
-
-- Register the APIM MCP endpoint with ChatGPT.
-- Configure Microsoft Entra OAuth authentication.
-- Do not configure legacy Custom GPT Actions or import the REST OpenAPI spec as the public ChatGPT transport.
-- Use `api_docs/openapi.yaml` only as the source REST contract for generating MCP tools.
-
-1. **Primary Conversation Flow**:
-
-   ```text
-   1. Agent invokes getAgentContext
-   2. Agent invokes getPlanningContext with days=45
-   3. Agent analyzes and provides recommendations
-   4. User asks follow-up questions
-   5. Agent invokes specific workout or metric tools as needed
-   ```
-
-### Agent Memory System
-
-The Workout Intelligence Agent maintains long-term awareness through:
-
-- **Preferences**: Training goals, phase, sport preferences, FTP test cadence
-- **Observations**: Active patterns, flags, insights with workout references
-- **Context Loading**: Automatic at conversation start via `getAgentContext`
-
-See [docs/AGENT_MEMORY.md](./docs/gpt/AGENT_MEMORY.md) for detailed architecture.
+1. Skip live calls for questions that need no athlete data. Start the first data-dependent request with `getAgentContext`.
+2. Use `getPlanningContext` for readiness, planning or fresh-source questions. Its default window is 45 days. Reserve `force=true` for an explicit refresh request.
+3. Use the narrowest relevant reads for details or historical questions. Report missing evidence or stale timestamps.
+4. State the proposed change and get explicit confirmation before writing any [preference or observation](docs/gpt/AGENT_MEMORY.md). Athlete metrics remain outside the agent's write scope.
 
 ## Monitoring & Analytics
 
@@ -991,25 +760,7 @@ Returns HTTP 503 with `"status": "degraded"` if storage connectivity fails.
 
 ## Performance & Scaling
 
-**Current Performance**:
-
-- FIT file parsing: <1 second per file (typical indoor cycling workout)
-- Test suite execution: fast local feedback cycle (see tests/README.md for current scope)
-- API response times: <200ms (planning context endpoint)
-
-**Azure Functions Scaling**:
-
-- Consumption Plan: Automatic scaling based on load
-- Timer triggers: Run independently on schedule
-- HTTP triggers: Scale based on concurrent requests
-
-**Storage Optimization**:
-
-- Composite partition/row keys for efficient queries
-- Minimal cross-partition queries
-- Table Storage pagination for large result sets
-
-See [docs/DEPLOYMENT.md](./docs/devops/DEPLOYMENT.md#scaling-and-performance) for scaling recommendations.
+The app shares a B2 plan. Measure planning latency with and without provider sync, inspect queue age and distinguish APIM throttling from provider delays. See [scaling and performance](docs/devops/DEPLOYMENT.md#scaling-and-performance).
 
 ## Documentation
 
@@ -1112,7 +863,7 @@ See [docs/DEPLOYMENT.md](./docs/devops/DEPLOYMENT.md#scaling-and-performance) fo
 
 **Code Standards**:
 
-- Python 3.8+ compatible
+- CI uses Python 3.13
 - Type hints for all function signatures
 - Pydantic models for data validation
 - Comprehensive docstrings
@@ -1157,10 +908,8 @@ See [docs/DEPLOYMENT.md](./docs/devops/DEPLOYMENT.md#scaling-and-performance) fo
 
 **"Withings metrics not appearing"**:
 
-- Verify webhook is configured correctly in Withings developer portal
-- Check Withings refresh token in Table Storage
-- Test webhook endpoint: `POST /api/withings/webhook` (requires signature)
-- Review logs for webhook processing errors
+- Check token availability without logging credentials.
+- Inspect the `POST /api/withings/sync` result and checkpoint. A successful webhook ping only verifies reachability.
 
 **"High aerobic decoupling values"**:
 

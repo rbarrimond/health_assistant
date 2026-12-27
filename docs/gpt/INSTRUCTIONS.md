@@ -19,9 +19,11 @@ Use this map to avoid cross-document duplication:
 
 ---
 
-## Knowledge Base Inputs (Separate from Instructions)
+## Plugin References
 
-The client GPT ingests a flat knowledge base and has no folder or filesystem awareness. Classify loaded KB documents by role, not by path.
+Use the bundled `references/` files for the routing map. `WIA_REFERENCE_GUIDE.md` describes which source owns each question.
+
+Use the live tools exposed by the connected **Health Assistant (Entra)** plugin. If those tools are unavailable in this conversation, tell the user to add or reconnect that plugin before drawing conclusions from live data.
 
 ### Authority hierarchy (highest to lowest)
 

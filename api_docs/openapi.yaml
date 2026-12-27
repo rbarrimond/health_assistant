@@ -1,18 +1,18 @@
 openapi: 3.1.0
 info:
   title: Health Assistant API (Semantic/ChatGPT)
-  version: "9.0.0"
+  version: "9.0.1"
   description: |
     Source REST API for the Health Assistant MCP tool catalog. It exposes athlete memory, planning context, workout retrieval, physiometrics, and computed training-state signals.
 
     This contract is an APIM MCP tool-generation source, not the legacy Custom GPT Actions contract. Internal ingestion, OAuth, webhook, backup, configuration, and operations endpoints are excluded from the public MCP catalog.
 
     MCP workflow:
-    - At conversation start, load agent context and planning context before user-facing guidance.
+    - Load agent context on the first live-data request. Follow with planning context for readiness, planning or freshness-dependent questions.
     - Prefer planning context and workout projections before detailed or lap-level workout data.
     - Use weekly rollups, zone distribution, efficiency trends, and time-series physiometrics for trend questions.
     - Use current physiometrics or training state for a point-in-time snapshot.
-    - Write agent memory only for durable preferences or observations. Preferences require explicit user confirmation.
+    - Write agent memory only for durable preferences or observations. All preference and observation changes require explicit user confirmation.
     - Do not change workout or physiometric records through this tool surface.
     - Never infer canonical metrics or coaching evidence absent from the retrieved data.
 
@@ -71,9 +71,9 @@ paths:
       operationId: getAgentContext
       tags: [agent-memory]
       description: |
-        Mandatory first-turn tool for loading live athlete context. Call this at conversation start before user-facing training guidance.
+        Call first when a request needs live athlete context. Skip for questions that require no athlete data.
         Returns persistent preferences and active/non-archived observations. The response grounds interpretation; it does not contain raw workouts or computed analytics.
-        Use `status=all` only when the user explicitly asks about archived or resolved memory.
+        Resolved records are included by default. Use `status=archived` for archived records alone or `status=all` to include all states.
       x-mcp:
         side-effect: read-only
         call-position: startup
@@ -268,7 +268,7 @@ paths:
       description: |
         Read persistent training observations, constraints, flags, and patterns.
         Use this only when `getAgentContext` is insufficient or when the user asks for a historical or lifecycle-filtered observation list.
-        Archived items are excluded unless `status=all` is explicitly requested.
+        By default archived items are excluded. Request `status=archived` for just those items or `status=all` for all states.
       x-mcp:
         side-effect: read-only
         confirms-required: false
@@ -316,12 +316,12 @@ paths:
       operationId: addAgentObservation
       tags: [agent-memory]
       description: |
-        Create a persistent observation for a training constraint, fatigue pattern, or workout-linked flag.
+        After explicit user confirmation, create a persistent observation for a training constraint, fatigue pattern, or workout-linked flag.
         Use only for durable context, not an immediate conversational conclusion or a computed metric.
         Use `expires_days` for short-lived observations to prevent stale context accumulation.
       x-mcp:
         side-effect: mutating
-        confirms-required: false
+        confirms-required: true
         audit-level: normal
       requestBody:
         required: true
@@ -354,11 +354,11 @@ paths:
       operationId: updateAgentObservation
       tags: [agent-memory]
       description: |
-        Change an observation lifecycle status. Use `resolved` when the observation no longer reflects current conditions,
+        Change an observation lifecycle status only after explicit user confirmation. Use `resolved` when the observation no longer reflects current conditions,
         or `archived` to remove it from normal context. This is a memory write, not metric derivation.
       x-mcp:
         side-effect: mutating
-        confirms-required: false
+        confirms-required: true
         audit-level: normal
       parameters:
         - name: observation_id
@@ -408,9 +408,9 @@ paths:
       summary: Get planning context for training decisions
       tags: [planning]
       description: |
-        Mandatory second startup tool for short-horizon training and readiness questions. Call this at conversation start after `getAgentContext`.
+        After `getAgentContext`, use this for planning, readiness and questions requiring newly synced records.
         Use it for "what should I do today/tomorrow?", recent workload, last hard/long sessions, weekly context, and overall planning state.
-        Prefer this over listing every workout for broad planning. It may read-repair enabled sources; normal calls use the 60-minute freshness gate.
+        Prefer this over listing every workout for broad planning. Every call attempts incremental OneDrive sync. Other enabled sources can skip a recent success for the same athlete and window on this worker (default 3600 seconds).
         Set `force=true` only when the athlete explicitly requests source refresh or stale-source retry; otherwise return and surface source freshness uncertainty.
       x-mcp:
         side-effect: read-only-with-source-refresh
@@ -435,11 +435,12 @@ paths:
           schema:
             type: integer
             default: 45
+            minimum: 1
             maximum: 365
         - name: force
           in: query
           required: false
-          description: When true, bypasses the 60-minute pre-sync freshness gate and forces all enabled sources to execute.
+          description: Bypass the worker freshness check for enabled sources on explicit refresh requests. This cannot guarantee new data.
           schema:
             type: boolean
             default: false
@@ -890,7 +891,7 @@ paths:
       description: |
         Return computed training-state snapshots across a bounded period for trend or trajectory analysis.
         Use after a current-state result or an explicit trend question. Do not interpret one snapshot as a trend.
-        When `since` and `until` are provided, they define the inclusive date window and take precedence over `days`.
+        The window includes both endpoints. The 90-day cap applies to `days`. An explicit `since` supplies the start date directly. The window reports elapsed days and count reports daily entries.
       x-mcp:
         side-effect: read-only
         read-derived: true
@@ -955,7 +956,7 @@ paths:
                   data_points:
                     type: array
                     items:
-                      $ref: '#/components/schemas/TrainingStateSnapshot'
+                      $ref: '#/components/schemas/TrainingStateDay'
                   computed_at_utc:
                     type: string
                     format: date-time
@@ -1318,80 +1319,78 @@ components:
             hrv_ln_rmssd: 4.12
             weight_kg: 74.2
     TrainingStateCurrentExample:
-      summary: Latest training state snapshot response
+      summary: Current state from an empty test store
       value:
-        athlete_id: rob
-        effective_date: '2026-03-25'
-        cts_rolling_7d: 71.4
-        cts_rolling_28d: 64.8
-        ats_rolling: 83.7
-        fatigue_index: 1.29
-        readiness_score: 74
-        garmin_readiness_score: 72
-        garmin_training_status: PRODUCTIVE
-        garmin_training_load: 612
-        garmin_recovery_time_hours: 23
-        garmin_load_focus_low_aerobic_pct: 52
-        garmin_load_focus_high_aerobic_pct: 34
-        garmin_load_focus_anaerobic_pct: 14
-        mood: 4
-        soreness: 2
-        pred_recovery_days: 1
-        data_sources: workouts,physiometrics,garmin
-        canonical_version: 3.0.0
-        last_updated_utc: '2026-03-25T09:45:00+00:00'
+        athlete_id: "example"
+        effective_date: "2026-03-25"
+        cts_rolling_7d: 0.0
+        cts_rolling_28d: 0.0
+        ats_rolling: 0.0
+        fatigue_index: null
+        readiness_score: null
+        garmin_readiness_score: null
+        garmin_training_status: null
+        garmin_training_load: null
+        garmin_recovery_time_hours: null
+        garmin_load_focus_low_aerobic_pct: null
+        garmin_load_focus_high_aerobic_pct: null
+        garmin_load_focus_anaerobic_pct: null
+        mood: null
+        soreness: null
+        pred_recovery_days: null
+        data_sources: "workouts,physiometrics"
+        canonical_version: "5.1.0"
+        computed_at_utc: "2026-03-25T09:45:00+00:00"
     TrainingStateHistoryExample:
-      summary: Training state history response
+      summary: A two-day lookback includes both endpoints in this empty test store
       value:
-        athlete_id: rob
+        athlete_id: "example"
         query_window:
-          start_date: '2026-03-12'
-          end_date: '2026-03-25'
-          days: 13
+          start_date: "2026-03-23"
+          end_date: "2026-03-25"
+          days: 2
         count: 3
         data_points:
-          - athlete_id: rob
-            effective_date: '2026-03-23'
-            cts_rolling_7d: 68.9
-            cts_rolling_28d: 63.7
-            ats_rolling: 79.3
-            fatigue_index: 1.24
-            readiness_score: 71
-            garmin_readiness_score: 69
-            garmin_training_status: MAINTAINING
-            garmin_training_load: 376.0
-            garmin_recovery_time_hours: 6.5
-            garmin_load_focus_low_aerobic_pct: 30.0
-            garmin_load_focus_high_aerobic_pct: 55.0
-            garmin_load_focus_anaerobic_pct: 15.0
-          - athlete_id: rob
-            effective_date: '2026-03-24'
-            cts_rolling_7d: 70.5
-            cts_rolling_28d: 64.2
-            ats_rolling: 84.2
-            fatigue_index: 1.31
-            readiness_score: 69
-            garmin_readiness_score: 67
-            garmin_training_status: PRODUCTIVE
-            garmin_training_load: 392.0
-            garmin_recovery_time_hours: 8.0
-            garmin_load_focus_low_aerobic_pct: 28.0
-            garmin_load_focus_high_aerobic_pct: 57.0
-            garmin_load_focus_anaerobic_pct: 15.0
-          - athlete_id: rob
-            effective_date: '2026-03-25'
-            cts_rolling_7d: 71.4
-            cts_rolling_28d: 64.8
-            ats_rolling: 83.7
-            fatigue_index: 1.29
-            readiness_score: 74
-            garmin_readiness_score: 72
-            garmin_training_status: PRODUCTIVE
-            garmin_training_load: 388.0
-            garmin_recovery_time_hours: 5.5
-            garmin_load_focus_low_aerobic_pct: 29.0
-            garmin_load_focus_high_aerobic_pct: 56.0
-            garmin_load_focus_anaerobic_pct: 15.0
+          - effective_date: "2026-03-23"
+            cts_rolling_7d: 0.0
+            cts_rolling_28d: 0.0
+            ats_rolling: 0.0
+            fatigue_index: null
+            readiness_score: null
+            garmin_readiness_score: null
+            garmin_training_status: null
+            garmin_training_load: null
+            garmin_recovery_time_hours: null
+            garmin_load_focus_low_aerobic_pct: null
+            garmin_load_focus_high_aerobic_pct: null
+            garmin_load_focus_anaerobic_pct: null
+          - effective_date: "2026-03-24"
+            cts_rolling_7d: 0.0
+            cts_rolling_28d: 0.0
+            ats_rolling: 0.0
+            fatigue_index: null
+            readiness_score: null
+            garmin_readiness_score: null
+            garmin_training_status: null
+            garmin_training_load: null
+            garmin_recovery_time_hours: null
+            garmin_load_focus_low_aerobic_pct: null
+            garmin_load_focus_high_aerobic_pct: null
+            garmin_load_focus_anaerobic_pct: null
+          - effective_date: "2026-03-25"
+            cts_rolling_7d: 0.0
+            cts_rolling_28d: 0.0
+            ats_rolling: 0.0
+            fatigue_index: null
+            readiness_score: null
+            garmin_readiness_score: null
+            garmin_training_status: null
+            garmin_training_load: null
+            garmin_recovery_time_hours: null
+            garmin_load_focus_low_aerobic_pct: null
+            garmin_load_focus_high_aerobic_pct: null
+            garmin_load_focus_anaerobic_pct: null
+        computed_at_utc: "2026-03-25T09:45:00+00:00"
   schemas:
     HealthStatus:
       type: object
@@ -1876,7 +1875,7 @@ components:
       additionalProperties: true
     TrainingStateSnapshot:
       type: object
-      description: Daily training state snapshot computed from workouts and physiometrics. All metrics are derived and idempotent; safe to recompute any time.
+      description: Current projection from workouts and physiometrics. Composite and provider readiness are independent.
       properties:
         athlete_id:
           type: string
@@ -1884,7 +1883,7 @@ components:
         effective_date:
           type: string
           format: date
-          description: Effective date (YYYY-MM-DD) in athlete local timezone
+          description: UTC date for the current projection
         cts_rolling_7d:
           type: number
           description: Chronic training stress (7 days)
@@ -1895,11 +1894,11 @@ components:
           minimum: 0
         ats_rolling:
           type: number
-          description: Acute training stress (7 days)
+          description: Same short-term average as cts_rolling_7d
           minimum: 0
         fatigue_index:
-          type: number
-          description: Fatigue index (ATS / CTS; higher = more fatigued)
+          type: [number, 'null']
+          description: Seven-day load divided by 28-day load, null when the denominator is zero.
         readiness_score:
           type: [number, 'null']
           description: Composite readiness from HRV and fatigue load (0-100); null when data absent
@@ -1937,34 +1936,93 @@ components:
           minimum: 0
           maximum: 100
         mood:
-          type: integer
+          type: [integer, 'null']
           description: User-reported mood (1-5)
           minimum: 1
           maximum: 5
         soreness:
-          type: integer
+          type: [integer, 'null']
           description: User-reported soreness (1-5)
           minimum: 1
           maximum: 5
         pred_recovery_days:
-          type: integer
+          type: [integer, 'null']
           description: Predicted days to full recovery
           minimum: 0
         data_sources:
           type: string
-          description: "CSV of sources: workouts,physiometrics,garmin"
-          default: ""
+          description: Comma-separated input domains used by the projection
         canonical_version:
           type: string
           description: Schema version of this snapshot
-          default: "3.0.0"
-        last_updated_utc:
+          default: "5.1.0"
+        computed_at_utc:
           type: string
           format: date-time
           description: When snapshot was computed
       required:
         - athlete_id
         - effective_date
+    TrainingStateDay:
+      type: object
+      description: One daily projection. Athlete ID and computation timestamp belong to the history envelope.
+      properties:
+        effective_date:
+          type: string
+          format: date
+          description: Calendar date within the inclusive query window
+        cts_rolling_7d:
+          type: number
+          description: Chronic training stress (7 days)
+          minimum: 0
+        cts_rolling_28d:
+          type: number
+          description: Chronic training stress (28 days)
+          minimum: 0
+        ats_rolling:
+          type: number
+          description: Same short-term average as cts_rolling_7d
+          minimum: 0
+        fatigue_index:
+          type: [number, 'null']
+          description: Seven-day load divided by 28-day load, null when the denominator is zero.
+        readiness_score:
+          type: [number, 'null']
+          description: Composite readiness from HRV and fatigue load (0-100); null when data absent
+          minimum: 0
+          maximum: 100
+        garmin_readiness_score:
+          type: [number, 'null']
+          description: Garmin native readiness score (passthrough)
+          minimum: 0
+          maximum: 100
+        garmin_training_status:
+          type: [string, 'null']
+          description: Garmin training status label (e.g., PRODUCTIVE, MAINTAINING, OVERREACHING, RECOVERY)
+        garmin_training_load:
+          type: [number, 'null']
+          description: Garmin 7-day cumulative training load (distinct from our CTS)
+          minimum: 0
+        garmin_recovery_time_hours:
+          type: [number, 'null']
+          description: Garmin estimated recovery time in hours (converted from minutes)
+          minimum: 0
+        garmin_load_focus_low_aerobic_pct:
+          type: [number, 'null']
+          description: Percentage of Load Focus in low aerobic zone (0-100)
+          minimum: 0
+          maximum: 100
+        garmin_load_focus_high_aerobic_pct:
+          type: [number, 'null']
+          description: Percentage of Load Focus in high aerobic zone (0-100)
+          minimum: 0
+          maximum: 100
+        garmin_load_focus_anaerobic_pct:
+          type: [number, 'null']
+          description: Percentage of Load Focus in anaerobic zone (0-100)
+          minimum: 0
+          maximum: 100
+      required: [effective_date]
     UpdatePhysiometricRequest:
       type: object
       required:
@@ -2777,4 +2835,4 @@ components:
       type: apiKey
       in: query
       name: code
-      description: Azure Functions API key passed as `?code=...` (deprecated; use BearerToken instead)
+      description: Direct Function credential for operators. Never supply a Function key to the MCP client.
